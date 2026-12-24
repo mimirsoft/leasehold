@@ -37,13 +37,13 @@ make informed choices.
 |---|--------|------------|---------------|
 | A1 | Edit a field in the license file | Ed25519 signature over JCS-canonical payload | None (barring a crypto break) |
 | A2 | Swap in a license signed for another vendor/product | `vendor`/`product` checked against SDK config; per-vendor `key-id` | None |
-| A3 | Copy a node-locked license to another machine | Host ID binding with multiple components and scoring | Defeated if *all* matched components are spoofed (A4) |
+| A3 | Install the same license on a second `leaseholdd` | License names one instance key + server fingerprint; a new instance has a different key, and a copied data dir fails the fingerprint | Defeated only by cloning the whole server (A5) |
 | A4 | Spoof host identifiers (MAC, machine-id, hostname) | Prefer hardware IDs that are hard to change from user space (SMBIOS UUID, disk serials); a single weak component can't satisfy the policy | A root user with a hypervisor can set any SMBIOS value; see A5 |
-| A5 | Clone a VM running a node-locked license | Offline: **not fully preventable.** Optional VM-disallow policy. Floating licenses with a server detect concurrent use. | Documented. Vendors are steered to floating licenses for virtualized deployments. |
+| A5 | Clone the `leaseholdd` VM (identical key + fingerprint) or restore a snapshot | **Detected, not prevented:** fork/rollback detection through the hash-chained event log with clients as witnesses, LAN beacon; optional `allow_virtual: false` or `on_fork: deny` | A clone on a fully isolated network with no shared clients goes unnoticed until usage reports diverge. TPM-bound keys (later) close this on physical hardware. |
 | A6 | Roll back the system clock to extend expiry | Persisted high-water mark of "latest time seen", plus filesystem timestamp heuristics; tolerance window for legitimate clock correction | Deleting the state file *and* faking file timestamps defeats it. Raises the effort; not airtight offline. |
 | A7 | Forge a "seat granted" response from a fake server | Lease tokens signed by the instance key, which the vendor certifies in the license | None, unless the instance key is stolen |
 | A8 | Replay an old lease token | Token includes client nonce, lease ID, and short expiry | Within one TTL window only |
-| A9 | Run two `leaseholdd` instances from one license | Server binding to host ID; instance key bound at activation | Same caveats as A4/A5 for the server host |
+| A9 | Rebuild `leaseholdd` from source to ignore seat counts | **Out of scope.** The server is open source on customer hardware, so counting is trusted to it. This is deliberate fraud, handled contractually. Vendors may ship their own obfuscated daemon builds. | Accepted and documented |
 | A10 | Exhaust seats (DoS by a rogue client) | Per-user/host limits, admin revoke, lease TTL | Policy-dependent |
 | A11 | Malformed license or activation file crashes the parser | Fuzzing in CI, strict size limits, memory-safe language | Bugs in non-Go SDKs (C), mitigated by fuzzing and shared test vectors |
 | A12 | Host ID data leaks customer hardware inventory | Components are hashed with a vendor-specific salt before leaving the host | Brute-forcing low-entropy components (hostname) is possible; we document what is collected |
@@ -52,5 +52,6 @@ make informed choices.
 
 - Preventing binary patching of the vendor's application.
 - Hiding the embedded public key. It's a public key, so secrecy isn't needed.
-- Detecting over-use on fully offline node-locked machines after cloning (A5). This is
-  physically impossible without a hardware root of trust (TPM/dongle, planned for later).
+- Preventing a bit-for-bit server VM clone on an isolated network (A5). We detect it where
+  possible; prevention needs a hardware root of trust (TPM, planned for later).
+- Preventing a customer from running a modified `leaseholdd` (A9).

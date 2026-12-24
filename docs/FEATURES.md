@@ -28,8 +28,7 @@ compliance easy.
 
 | Feature | Tier |
 |---------|------|
-| Node-locked licenses (bound to a host ID, verified offline with no server) | MVP |
-| Floating / concurrent seats (N simultaneous users, served by `leaseholdd`) | MVP |
+| Floating / concurrent seats (N simultaneous users, served by `leaseholdd`); a single-seat product is just `count: 1`. Every license is bound to one server ([ADR-0005](adr/0005-server-bound-only.md)). | MVP |
 | Per-feature entitlements (one license file, many named features with their own counts) | MVP |
 | Expiry dates, start dates, maintenance/version ceilings ("valid for versions released before 2027-06-01") | MVP |
 | Named-user licenses (seat reserved for a specific user or group) | v1.0 |
@@ -37,7 +36,7 @@ compliance easy.
 | Token / weighted licensing (feature A costs 1 token, feature B costs 5, from a shared pool) | v1.0 |
 | Metered / usage-based (count of runs, CPU-hours) with signed usage reports for billing | Later |
 | Grace periods & overdraft (allow N% over the limit, flagged in reports) | v1.0 |
-| Trial / evaluation licenses | MVP (just a short-expiry license) |
+| Trial / evaluation licenses | MVP (a short-expiry server-bound license) |
 
 ### Server (`leaseholdd`)
 
@@ -47,7 +46,7 @@ compliance easy.
 | Embedded storage (SQLite), so no external DB is needed | MVP |
 | Lease-based checkout: seats expire unless the client sends heartbeats, so crashed clients free their seats automatically | MVP |
 | gRPC API plus REST/JSON gateway, TLS by default (self-signed generated on first run) | MVP |
-| Multiple license files / multiple vendors on one server | v1.0 |
+| Multiple license files / multiple vendors on one server; seat counts add up across licenses | MVP |
 | High availability: 3-node quorum (Raft), so seat counts survive the loss of one node | v1.0 |
 | Simple active/passive failover (an alternative to quorum for small sites) | v1.0 |
 | Seat reservations & exclusions per user/group/host (customer-side policy file) | v1.0 |
@@ -57,7 +56,7 @@ compliance easy.
 
 | Feature | Tier |
 |---------|------|
-| Host ID fingerprints: SMBIOS/platform UUID, system & disk serials, machine-id, permanent physical MACs; weighted scoring tolerates partial hardware change (see [phase 1 design](design/phase1-node-locking.md)) | MVP |
+| Host ID fingerprints: SMBIOS/platform UUID, system & disk serials, machine-id, permanent physical MACs; weighted scoring tolerates partial hardware change (see [Phase 1 design](design/phase1-server.md) §3) | MVP |
 | Cloud/VM instance IDs (AWS/Azure/GCP metadata), container-aware | v1.0 |
 | TPM-backed host identity | Later |
 | **Offline activation:** server emits a request file, which goes to the vendor (portal, email, USB); the vendor returns a license file bound to that server | MVP |
@@ -95,7 +94,7 @@ compliance easy.
 | Python | v1.0 |
 | Java, .NET, Rust, Node | Later (community-driven on top of the C ABI or native protocol) |
 
-Every SDK supports: checkout/checkin, background heartbeat, offline node-locked verify,
+Every SDK supports: checkout/checkin, background heartbeat, verification of the vendor → license → server → lease chain,
 server discovery (env var, config file, DNS SRV), and failover across a server list.
 
 ### Vendor tooling (`lh-vendor`)
@@ -104,11 +103,12 @@ server discovery (env var, config file, DNS SRV), and failover across a server l
 |---------|------|
 | Key generation; private key in a file, or via PKCS#11/HSM | MVP (file), v1.0 (HSM) |
 | Issue licenses from a YAML/JSON spec; verify / inspect license files | MVP |
-| Process activation requests into bound license files | MVP |
+| Process signed activation requests into server-bound license files | MVP |
 | Library API so vendors can embed issuing in their own portal/CRM | v1.0 |
 
 ## Non-goals
 
 - Code obfuscation, anti-debugging, binary packing (pair Leasehold with a dedicated tool if needed).
 - Payments, billing, CRM, or a hosted vendor portal. Leasehold produces signed artifacts that those systems can consume.
+- Serverless node-locked licenses (app checks a file bound to its own machine). Trivial, and not why anyone adopts a license server ([ADR-0005](adr/0005-server-bound-only.md)).
 - Phone-home telemetry. Nothing leaves the customer network unless the customer exports it.

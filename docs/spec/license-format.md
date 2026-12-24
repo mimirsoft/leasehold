@@ -89,7 +89,8 @@ still covered by the signature.
 
 ```json
 "binding": {
-  "type": "node",
+  "type": "server",
+  "instance_key": "base64 Ed25519 public key of the leaseholdd instance",
   "hostid": {
     "scheme": "lh1",
     "components": [
@@ -102,14 +103,15 @@ still covered by the signature.
 }
 ```
 
-| `type` | Meaning |
-|--------|---------|
-| `node` | Node-locked. The SDK checks the local host against `hostid`. No server is involved. |
-| `server` | Floating. `hostid` identifies the `leaseholdd` host, and `instance_key` (base64 Ed25519 public key) is the server instance certified to sign leases. *(Phase 2)* |
-| `none` | Unbound. Valid on any host. Use this for site licenses or trials that rely on expiry alone. |
+`type` MUST be `"server"`. It is the only binding type
+([ADR-0005](../adr/0005-server-bound-only.md)). `instance_key` is the only `leaseholdd`
+instance allowed to serve this license and sign leases for it. `hostid` is that server's
+hashed host fingerprint plus its match policy (`min_score`, `require_strong`,
+`allow_virtual`). The optional `on_fork` field (`"warn"` or `"deny"`) sets the reaction
+to detected clones.
 
 The host ID scheme `lh1`, the component kinds, hashing, and match scoring are defined in
-the [host ID design](../design/phase1-node-locking.md) and will move to
+the [Phase 1 design](../design/phase1-server.md) §3 and will move to
 `docs/spec/hostid.md` once approved.
 
 ## 6. Features
@@ -129,7 +131,9 @@ the [host ID design](../design/phase1-node-locking.md) and will move to
 |-------|------|-----|---------|
 | `name` | string | ✔ | `[a-z0-9._-]{1,64}`. Unique within the license. |
 | `version_max` | string | | Highest product version this entitlement covers. Compared as dot-separated integers (`2027.06` > `2027.5`). Absent means any version. |
-| `count` | int | ✔ | Concurrent seats. Must be `1` for `node` bindings; `0` means unlimited. |
+| `count` | int | ✔ | Concurrent seats; `0` means unlimited. Counts for the same vendor/product/feature add up across installed licenses. |
+| `dup_group` | string | | `none` (default), `user`, `host`, or `user_host`: which repeated checkouts share one seat. |
+| `max_lease_ttl` | int | | Upper bound on lease TTL in seconds. |
 | `not_after` | time | | Feature-specific expiry. The effective expiry is the earlier of this and the license-wide one. |
 | `borrow_max_days` | int | | Floating licenses only *(Phase 3)*. |
 | `attributes` | object | | String→string vendor parameters (edition, limits). The SDK passes them to the app without interpreting them. |
@@ -145,7 +149,7 @@ A verifier MUST perform all of these steps in order and fail closed:
 4. Check that `format_version == 1`.
 5. Check the time window: `not_before ≤ now ≤ not_after`, where `now` comes from the
    clock-integrity guard (see the threat model).
-6. Check the binding (§5).
+6. Check the binding (§5). The server checks instance key + host fingerprint; the SDK checks that `instance_key` matches the server it is talking to.
 7. On feature lookup, check `version_max` and the feature's own `not_after`.
 
 Implementations MUST verify the signature (step 3) before acting on any payload field.

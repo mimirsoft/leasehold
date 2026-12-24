@@ -22,7 +22,7 @@
   ```
 
 - **Payload fields (v1):** `format_version`, `license_id`, `vendor`, `customer`, `issued_at`,
-  `not_before`, `not_after`, `binding` (node-locked host ID or server instance pubkey +
+  `not_before`, `not_after`, `binding` (server instance pubkey +
   host ID), `features[]` (`name`, `version_max`, `count`, `type`, `expires`, `borrow_max_days`),
   `supersedes` (optional prior `license_id`).
 - Unknown fields are allowed and ignored, which gives forward compatibility. Unknown

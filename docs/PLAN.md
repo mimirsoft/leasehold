@@ -33,8 +33,8 @@ See [FEATURES.md](FEATURES.md) for what we're building. Decisions are recorded i
    instance public key, so the vendor certifies the server.
 4. `leaseholdd` signs every **lease token** with its instance key. The client verifies the
    token's chain (vendor key → license → instance key → lease) without contacting the vendor.
-5. Node-locked licenses skip the server: the SDK verifies the license file directly against
-   the local host ID.
+5. There are no serverless licenses: every license is bound to exactly one `leaseholdd`
+   ([ADR-0005](adr/0005-server-bound-only.md)).
 
 ### Lease protocol (sketch)
 
@@ -52,7 +52,8 @@ cmd/leaseholdd/   license server
 cmd/lhctl/        customer admin CLI
 cmd/lh-vendor/    vendor tooling
 pkg/license/      license format, signing, verification (public, importable)
-pkg/hostid/       host fingerprinting
+pkg/hostid/       server host fingerprinting
+pkg/lease/        lease token format and event chain
 pkg/client/       Go SDK
 internal/server/  lease engine, storage, API
 proto/            gRPC definitions (source of truth for the wire protocol)
@@ -69,38 +70,34 @@ docs/             plan, features, ADRs, specs
 - [x] CONTRIBUTING, CODE_OF_CONDUCT, SECURITY.md (GitHub private vulnerability reporting), MAINTAINERS
 - [x] License file format spec drafted (`docs/spec/license-format.md`), to be frozen at v0.1
 - [x] Threat model (`docs/threat-model.md`)
-- [x] Phase 1 detailed design for review (`docs/design/phase1-node-locking.md`)
+- [x] Phase 1 detailed design for review (`docs/design/phase1-server.md`)
 
-### Phase 1: v0.1 "Node-locked" (4–5 weeks). Detailed design: [design/phase1-node-locking.md](design/phase1-node-locking.md)
-- [ ] `pkg/license`: schema, canonical encoding, Ed25519 sign/verify, expiry/version checks
-- [ ] `pkg/hostid`: Linux fingerprints (amd64, arm64) with weighted matching
-- [ ] `lh-vendor keygen | issue | inspect | verify`
-- [ ] Go SDK: offline node-locked verification
-- [ ] Example app + end-to-end test
-- **Exit criteria:** a vendor can ship a node-locked product today.
-
-### Phase 2: v0.2 "Floating" (6 weeks)
-- [ ] `proto/` v1alpha: Checkout / Heartbeat / Checkin / Status
-- [ ] `leaseholdd`: SQLite store, lease engine, TLS, gRPC + REST gateway
-- [ ] Offline activation flow (request file → `lh-vendor activate` → bound license)
-- [ ] Server-signed lease tokens; SDK verifies the full chain
+### Phase 1: v0.1 "Single server, floating seats" (≈10 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
+- [ ] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
+- [ ] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching
+- [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests
+- [ ] `leaseholdd`: SQLite store, activation, vendor-key pinning, lease engine, connect-go API (gRPC + HTTP/JSON)
+- [ ] Lease tokens signed by the instance key; TLS pinned to the instance key
+- [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection
-- [ ] `lhctl status | leases | revoke | install | activation-request`
-- [ ] Prometheus metrics, JSON logs; systemd unit (hardened, `DynamicUser`), deb/rpm via goreleaser nfpm, container image
-- **Exit criteria:** 1,000 concurrent clients on one modest node; seats are freed within TTL after kill -9.
+- [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors
+- [ ] `lhctl status | licenses | leases | revoke | activation-request | install | hostid`
+- [ ] Prometheus metrics, JSON logs; hardened systemd unit, deb/rpm
+- **Exit criteria:** 1,000 concurrent clients on one modest node; a seat is freed within the TTL after kill -9; a copied license is inactive on another host; a cloned server is detected in E2E.
 
-### Phase 3: v0.3 "Enterprise basics" (6 weeks)
+### Phase 2: v0.2 "Enterprise basics" (6 weeks)
 - [ ] Borrowing, grace/overdraft, named-user reservations, policy file
-- [ ] Multi-license / multi-vendor per server
-- [ ] Hash-chained audit log, usage report export (plain + vendor-signed)
+- [ ] Hash-chained audit log, usage report export (plain + vendor-signed); fork evidence in reports
 - [ ] Read-only web dashboard (embedded in the binary)
+- [ ] Build-time vendor key option for vendor-built daemons
 
-### Phase 4: v0.4 "Bindings" (6 weeks)
-- [ ] C SDK with a stable ABI (`libleasehold.so/.dll/.dylib`)
-- [ ] Python SDK (on top of the C ABI or a pure-Python protocol client)
-- [ ] Token / weighted licensing; cloud instance host IDs
+### Phase 3: v0.3 "Bindings & cloud" (6 weeks)
+- [ ] C SDK with a stable ABI (`libleasehold.so`), using HTTP+JSON
+- [ ] Python SDK
+- [ ] Token / weighted licensing
+- [ ] Cloud instance identity (AWS/Azure/GCP signed documents); `leaseholdd` on Kubernetes
 
-### Phase 5: v1.0 (8 weeks)
+### Phase 4: v1.0 (8 weeks)
 - [ ] HA: 3-node Raft quorum (hashicorp/raft) + active/passive mode
 - [ ] Protocol frozen as `v1`, with a compatibility guarantee
 - [ ] Vendor key rotation, HSM/PKCS#11 signing
@@ -108,10 +105,14 @@ docs/             plan, features, ADRs, specs
 - [ ] External security audit of the crypto and protocol
 - [ ] Docs site (install, vendor integration guide, admin guide)
 
+### Later
+- [ ] TPM-bound instance keys (prevents VM-clone attacks on physical hardware)
+
 Timelines assume about one full-time-equivalent contributor. They are estimates, not commitments.
 
 ## Open questions
 1. ~~Final name~~: **Leasehold** (decided 2026-12-24).
 2. ~~Sustainability model~~: **community project**; third parties may sell support/services (decided 2026-12-24, see ADR-0001).
-3. **Wire format for non-Go SDKs:** gRPC everywhere, or REST/JSON as the lowest common denominator for the C SDK?
-4. **Minimum host ID match:** how many fingerprint components must match by default (2 of 3?).
+3. **Wire format for non-Go SDKs:** proposed connect-go (gRPC + HTTP/JSON), see Phase 1 design D1.
+4. **Minimum host ID match:** proposed 60% of bound weight + one strong component, see Phase 1 design D8.
+5. ~~Serverless node-locked licenses~~: **dropped** (decided 2026-12-24, ADR-0005).
