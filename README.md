@@ -16,7 +16,7 @@ manager vendor.
 ## Docs
 - [Feature set](docs/FEATURES.md)
 - [Project plan & roadmap](docs/PLAN.md)
-- [Architecture decisions](docs/adr/)
+- [Architecture decisions](docs/adr/) (Linux-only: [ADR-0004](docs/adr/0004-linux-only.md))
 - [License file format](docs/spec/license-format.md)
 - [Threat model](docs/threat-model.md)
 - [Phase 1 design: node-locking](docs/design/phase1-node-locking.md)

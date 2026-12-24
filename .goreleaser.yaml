@@ -12,7 +12,7 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w -X github.com/mimirsoft/leasehold/internal/version.Version={{.Version}}
-    goos: [linux, windows, darwin]
+    goos: [linux]
     goarch: [amd64, arm64]
   - <<: *build
     id: lhctl
@@ -25,9 +25,6 @@ builds:
 
 archives:
   - formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
     files: [LICENSE, NOTICE, README.md]
 
 checksum:

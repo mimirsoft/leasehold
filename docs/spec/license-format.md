@@ -97,7 +97,7 @@ still covered by the signature.
       { "kind": "machine-id",  "hash": "b64url..." },
       { "kind": "mac",         "hash": "b64url..." }
     ],
-    "policy": { "min_score": 6, "require_strong": true, "allow_virtual": true }
+    "policy": { "min_score": 5, "require_strong": true, "allow_virtual": true }
   }
 }
 ```

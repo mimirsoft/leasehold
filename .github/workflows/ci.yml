@@ -17,21 +17,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: make ci
 
-  # Host fingerprinting (pkg/hostid) is OS-specific and cannot be exercised in a
-  # Linux container, so Windows and macOS run the tests natively.
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: go test ./...
-
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

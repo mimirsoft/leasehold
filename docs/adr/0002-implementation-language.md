@@ -5,8 +5,8 @@
 
 ## Context
 
-The server runs on customer hardware we don't control: old RHEL boxes, Windows Server,
-air-gapped networks. Installation must be a single file with no runtime. We also need a
+The server runs on customer hardware we don't control: old RHEL boxes and
+air-gapped Linux networks. Installation must be a single file with no runtime. We also need a
 C-ABI SDK for vendors writing C/C++/Python/Java apps.
 
 ## Decision
@@ -28,5 +28,5 @@ C-ABI SDK for vendors writing C/C++/Python/Java apps.
   build, test, lint, and release steps run in the pinned dev container via `make`
   (`build/dev.Dockerfile`). CI uses the same targets. Bumping Go means changing
   `GO_VERSION` in the Makefile and the `go`/`toolchain` lines in `go.mod`.
-- Windows and macOS host-fingerprint code can't be tested in a Linux container. CI
-  runs those tests natively on GitHub's Windows and macOS runners.
+- Linux is the only target ([ADR-0004](0004-linux-only.md)), so all CI runs in the same
+  container. Host-fingerprint code is tested against captured sysfs/procfs fixtures.

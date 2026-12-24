@@ -43,7 +43,7 @@ compliance easy.
 
 | Feature | Tier |
 |---------|------|
-| Single static binary, Linux/Windows/macOS, runs as systemd unit / Windows service / container | MVP |
+| Single static Linux binary (amd64, arm64), runs as a systemd service or container; deb/rpm packages | MVP |
 | Embedded storage (SQLite), so no external DB is needed | MVP |
 | Lease-based checkout: seats expire unless the client sends heartbeats, so crashed clients free their seats automatically | MVP |
 | gRPC API plus REST/JSON gateway, TLS by default (self-signed generated on first run) | MVP |

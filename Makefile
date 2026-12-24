@@ -6,7 +6,7 @@
 GO_VERSION      ?= 1.27.5
 DEV_IMAGE       ?= leasehold-dev:go$(GO_VERSION)
 VERSION         ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-CROSS_PLATFORMS ?= linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64
+CROSS_PLATFORMS ?= linux/amd64 linux/arm64
 CMDS            := leaseholdd lhctl lh-vendor
 LDFLAGS         := -s -w -X github.com/mimirsoft/leasehold/internal/version.Version=$(VERSION)
 
@@ -54,11 +54,10 @@ tidy: image ## go mod tidy
 licenses: image ## Fail if any dependency has a forbidden/restricted (e.g. GPL) license
 	$(RUN) go-licenses check ./... --disallowed_types=forbidden,restricted
 
-cross: image ## Cross-compile all binaries for every supported platform into dist/cross/
+cross: image ## Build all binaries for linux/amd64 and linux/arm64 into dist/cross/
 	$(RUN) sh -c 'set -e; for p in $(CROSS_PLATFORMS); do os=$${p%/*}; arch=$${p#*/}; \
-	  ext=; [ $$os = windows ] && ext=.exe; \
 	  for c in $(CMDS); do GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
-	    -o dist/cross/$$os-$$arch/$$c$$ext ./cmd/$$c; done; echo "ok $$p"; done'
+	    -o dist/cross/$$os-$$arch/$$c ./cmd/$$c; done; echo "ok $$p"; done'
 
 snapshot: image ## Local goreleaser build (no publish)
 	$(RUN) goreleaser release --snapshot --clean

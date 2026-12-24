@@ -1,6 +1,6 @@
 # Project Plan
 
-See [FEATURES.md](FEATURES.md) for what we're building. Decisions are recorded in [adr/](adr/).
+See [FEATURES.md](FEATURES.md) for what we're building. Decisions are recorded in [adr/](adr/). **Platform: Linux only** ([ADR-0004](adr/0004-linux-only.md)).
 
 ## Architecture
 
@@ -65,15 +65,15 @@ docs/             plan, features, ADRs, specs
 ### Phase 0: Foundations (2 weeks)
 - [x] Repo, license, plan, feature set
 - [x] Containerized toolchain: `Makefile` + `build/dev.Dockerfile` (Go 1.27.5, golangci-lint, goreleaser, go-licenses); no host Go needed
-- [x] CI (GitHub Actions: `make ci` on Linux; native tests on Windows/macOS; DCO check), release workflow + goreleaser config
+- [x] CI (GitHub Actions: `make ci` on Linux; DCO check), release workflow + goreleaser config
 - [x] CONTRIBUTING, CODE_OF_CONDUCT, SECURITY.md (GitHub private vulnerability reporting), MAINTAINERS
 - [x] License file format spec drafted (`docs/spec/license-format.md`), to be frozen at v0.1
 - [x] Threat model (`docs/threat-model.md`)
 - [x] Phase 1 detailed design for review (`docs/design/phase1-node-locking.md`)
 
-### Phase 1: v0.1 "Node-locked" (5–6 weeks). Detailed design: [design/phase1-node-locking.md](design/phase1-node-locking.md)
+### Phase 1: v0.1 "Node-locked" (4–5 weeks). Detailed design: [design/phase1-node-locking.md](design/phase1-node-locking.md)
 - [ ] `pkg/license`: schema, canonical encoding, Ed25519 sign/verify, expiry/version checks
-- [ ] `pkg/hostid`: Linux/Windows/macOS fingerprints with fuzzy matching
+- [ ] `pkg/hostid`: Linux fingerprints (amd64, arm64) with weighted matching
 - [ ] `lh-vendor keygen | issue | inspect | verify`
 - [ ] Go SDK: offline node-locked verification
 - [ ] Example app + end-to-end test
@@ -86,7 +86,7 @@ docs/             plan, features, ADRs, specs
 - [ ] Server-signed lease tokens; SDK verifies the full chain
 - [ ] Clock-rollback detection
 - [ ] `lhctl status | leases | revoke | install | activation-request`
-- [ ] Prometheus metrics, JSON logs; systemd unit, Windows service, Dockerfile
+- [ ] Prometheus metrics, JSON logs; systemd unit (hardened, `DynamicUser`), deb/rpm via goreleaser nfpm, container image
 - **Exit criteria:** 1,000 concurrent clients on one modest node; seats are freed within TTL after kill -9.
 
 ### Phase 3: v0.3 "Enterprise basics" (6 weeks)
