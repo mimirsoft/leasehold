@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+version: 2
+
+project_name: leasehold
+
+builds:
+  - &build
+    id: leaseholdd
+    main: ./cmd/leaseholdd
+    binary: leaseholdd
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/mimirsoft/leasehold/internal/version.Version={{.Version}}
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64]
+  - <<: *build
+    id: lhctl
+    main: ./cmd/lhctl
+    binary: lhctl
+  - <<: *build
+    id: lh-vendor
+    main: ./cmd/lh-vendor
+    binary: lh-vendor
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, NOTICE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^chore:", "^ci:"]

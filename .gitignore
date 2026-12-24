@@ -1,0 +1,10 @@
+/bin/
+/dist/
+*.db
+*.db-journal
+*.key
+*.lic
+!testdata/**
+.idea/
+.vscode/
+.cache/
