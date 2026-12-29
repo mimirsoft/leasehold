@@ -569,7 +569,7 @@ what changes if you choose otherwise. Summary:
 | D7 | Modified-server risk | Accept and document |
 | D8 | Fingerprint threshold | 60% of bound weight + one strong match |
 | D9 | Default port | 7470 |
-| D10 | Storing per-customer vendor keys | Independent key per customer, encrypted keystore |
+| D10 | Storing per-customer vendor keys | ✅ **Decided 2026-12-29:** independent key per customer, encrypted keystore |
 
 ---
 
@@ -864,6 +864,8 @@ any time before v0.1. After release, changing it breaks firewall rules at custom
 ---
 
 ### D10: How `lh-vendor` stores per-customer keys
+
+> **Decided 2026-12-29: Option A, independent keys.** Each customer key is random, and its key file is encrypted individually with [age](https://age-encryption.org) (`filippo.io/age`, BSD-3), using either a passphrase (scrypt) or age recipients. A plaintext index maps customer ID → key-id → file and contains no secrets. Because the files are separate, vendors can split them across machines, operators, or backups. Option D (HSM, one key object per customer) follows in v1.0. See [ADR-0007](../adr/0007-per-customer-vendor-keys.md).
 
 **Question.** When a vendor uses one signing key per customer (§2.1), how are those keys
 generated and stored?

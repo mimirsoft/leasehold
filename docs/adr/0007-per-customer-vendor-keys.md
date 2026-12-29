@@ -1,6 +1,6 @@
 # ADR-0007: Per-customer vendor signing keys are a first-class deployment model
 
-- **Status:** Accepted (keystore design pending decision D10)
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Detail:** [Phase 1 design](../design/phase1-server.md) §2.1 and D10
 
@@ -21,6 +21,11 @@ binaries traceable, and to limit the damage if a key is compromised.
     pipeline can use (Go source, C header, JSON).
   - `issue --customer <id>` selects the key from the keystore, and refuses if the license's
     `customer.id` doesn't match the key's customer.
+- **Keystore (D10, decided 2026-12-29):** every customer key is an independent random
+  Ed25519 key. Each key file is encrypted individually with age (passphrase via scrypt,
+  or age recipients). A plaintext index maps customer ID → key-id → file and contains no
+  secrets. There is no master secret, so the files can be stored and backed up separately.
+  HSM storage (one key object per customer) follows in v1.0.
 - `leaseholdd` pins vendor keys per site as before. Each site simply pins its own
   customer key.
 
