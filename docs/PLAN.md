@@ -82,6 +82,7 @@ docs/             plan, features, ADRs, specs
 - [ ] Lease tokens signed by the session key; TLS pinned via the session certificate
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection
+- [ ] *(Proposed)* Short-lived license validity + renewal certificates ([design/license-renewal.md](design/license-renewal.md), decisions R1–R5)
 - [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors
 - [ ] `lhctl status | licenses | leases | revoke | activation-request | install | hostid | integrity`
 - [ ] Prometheus metrics, JSON logs; hardened systemd unit, deb/rpm
