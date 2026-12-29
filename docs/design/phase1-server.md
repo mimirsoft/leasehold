@@ -1,6 +1,6 @@
 # Phase 1 Design: Single Server, Floating Seats (v0.1)
 
-- **Status:** Draft for review. **No implementation starts until the decisions in §14 are made.**
+- **Status:** Approved 2026-12-29. All decisions in §14 are made; ready for implementation.
 - **Date:** 2026-12-24
 - **Platform:** Linux only, amd64 and arm64 ([ADR-0004](../adr/0004-linux-only.md))
 - **Licensing model:** every license is bound to exactly one `leaseholdd`. There are no
@@ -436,6 +436,7 @@ v0.1.
 | `lhctl activation-request --vendor v` | produce `.lhreq` |
 | `lhctl install <file.lic> [--vendor-key k.pub]` | install, verify, and pin |
 | `lhctl hostid [--check]` | show collected component *kinds* and the match score per license |
+| `lhctl integrity [ack --reason "…"]` | show fork/rollback events; record an admin acknowledgment in the chain (D5) |
 
 ### 10.3 Observability
 - JSON logs to stdout (journald).
@@ -553,7 +554,7 @@ All tests run in the dev container (`make test`).
 - A cloned server is detected in the E2E scenario.
 
 
-## 14. Decisions needed
+## 14. Decisions (all decided 2026-12-29)
 
 Each decision lists the question, why it matters, the alternatives, a recommendation, and
 what changes if you choose otherwise. Summary:
@@ -562,13 +563,13 @@ what changes if you choose otherwise. Summary:
 |---|----------|----------------|
 | D1 | Wire protocol | ✅ **Decided 2026-12-29:** connect-go (gRPC + HTTP/JSON from one definition) |
 | D2 | TLS trust model | ✅ **Decided 2026-12-29:** pin TLS to the instance key; TLS 1.3 only |
-| D3 | Default seat grouping | `none` (one seat per process) |
-| D4 | `leaseholdd` in containers/Kubernetes | Not in v0.1 |
-| D5 | Reaction to fork/rollback | `warn` by default; `deny` per license |
-| D6 | Servers running in VMs | Allowed, and recorded in the license |
-| D7 | Modified-server risk | Accept and document |
-| D8 | Fingerprint threshold | 60% of bound weight + one strong match |
-| D9 | Default port | 7470 |
+| D3 | Default seat grouping | ✅ **Decided 2026-12-29:** `none` (one seat per process) |
+| D4 | `leaseholdd` in containers/Kubernetes | ✅ **Decided 2026-12-29:** not in v0.1 |
+| D5 | Reaction to fork/rollback | ✅ **Decided 2026-12-29:** `warn` by default; `deny` per license |
+| D6 | Servers running in VMs | ✅ **Decided 2026-12-29:** allowed, and recorded in the license |
+| D7 | Modified-server risk | ✅ **Decided 2026-12-29:** accept and document |
+| D8 | Fingerprint threshold | ✅ **Decided 2026-12-29:** 60% of bound weight + one strong match |
+| D9 | Default port | ✅ **Decided 2026-12-29:** 7470 (IANA check before v0.1) |
 | D10 | Storing per-customer vendor keys | ✅ **Decided 2026-12-29:** independent key per customer, encrypted keystore |
 
 ---
@@ -644,6 +645,8 @@ data. How the vendor stores many keys is D10.
 
 ### D3: Default seat grouping (`dup_group`)
 
+> **Decided 2026-12-29: Option A (`none`).** Host grouping uses the server-observed source address.
+
 **Question.** When the same user starts the app several times, does each instance take a
 seat?
 
@@ -677,6 +680,8 @@ the engine supports all four modes either way.
 
 ### D4: Running `leaseholdd` in containers / Kubernetes
 
+> **Decided 2026-12-29: Option A.** Not supported in v0.1. Revisit in Phase 3 with cluster identity combined with cloud instance identity.
+
 **Question.** Do we support running the license server as a container in v0.1?
 
 **Why it matters.** Many customers deploy everything to Kubernetes, and some will ask for
@@ -704,6 +709,8 @@ format and a threat-model revision, which adds roughly 1–2 weeks.
 ---
 
 ### D5: Reaction to a detected fork (clone) or rollback
+
+> **Decided 2026-12-29: Option A (`warn`)** by default; vendors may set `on_fork: deny` per license. `lhctl integrity ack` records admin acknowledgments in the chain.
 
 **Question.** When the server proves it has been cloned, or restored from an older
 snapshot, what does it do by default?
@@ -745,6 +752,8 @@ advance). D requires an unlock-file format, roughly 3 more days.
 
 ### D6: Servers running in virtual machines
 
+> **Decided 2026-12-29: Option A.** VMs are allowed; `virtualization` is recorded in the license; vendors may set `allow_virtual: false`.
+
 **Question.** Are licenses valid on a `leaseholdd` that runs in a VM?
 
 **Why it matters.** Most enterprise servers are virtual machines. A VM's hardware IDs are
@@ -772,6 +781,8 @@ Phase 3 cloud work pulled forward.
 
 ### D7: The modified-server risk (§8.4)
 
+> **Decided 2026-12-29: Option A.** Accepted and documented in the threat model (A9); vendor-built daemon tooling is planned for Phase 2.
+
 **Question.** What do we do about customers rebuilding `leaseholdd` to ignore seat
 counts?
 
@@ -797,6 +808,8 @@ project's positioning. D isn't recommended.
 ---
 
 ### D8: Fingerprint match threshold
+
+> **Decided 2026-12-29: Option A at 60%** plus at least one strong match; vendors may override `min_score` per license.
 
 **Question.** How much of the server's recorded hardware must still match for its
 licenses to stay active?
@@ -835,6 +848,8 @@ D change the policy fields in the license format (§5 of the spec).
 ---
 
 ### D9: Default network port
+
+> **Decided 2026-12-29: 7470.** Check the IANA registry and apply for a registered port before v0.1; claim a metrics port on the Prometheus default-port list.
 
 **Question.** Which TCP port does `leaseholdd` listen on by default?
 

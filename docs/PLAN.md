@@ -81,8 +81,9 @@ docs/             plan, features, ADRs, specs
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection
 - [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors
-- [ ] `lhctl status | licenses | leases | revoke | activation-request | install | hostid`
+- [ ] `lhctl status | licenses | leases | revoke | activation-request | install | hostid | integrity`
 - [ ] Prometheus metrics, JSON logs; hardened systemd unit, deb/rpm
+- [ ] Before release: check port 7470 against the IANA registry and apply for registration; claim a Prometheus default port
 - **Exit criteria:** 1,000 concurrent clients on one modest node; a seat is freed within the TTL after kill -9; a copied license is inactive on another host; a cloned server is detected in E2E.
 
 ### Phase 2: v0.2 "Enterprise basics" (6 weeks)
@@ -115,5 +116,6 @@ Timelines assume about one full-time-equivalent contributor. They are estimates,
 1. ~~Final name~~: **Leasehold** (decided 2026-12-24).
 2. ~~Sustainability model~~: **community project**; third parties may sell support/services (decided 2026-12-24, see ADR-0001).
 3. ~~Wire format~~: **connect-go** (gRPC + HTTP/JSON); TLS 1.3 only, pinned to the instance key (decided 2026-12-29, ADR-0006).
-4. **Minimum host ID match:** proposed 60% of bound weight + one strong component, see Phase 1 design D8.
+4. ~~Minimum host ID match~~: **60% of bound weight + one strong component** (decided 2026-12-29, Phase 1 design D8).
+6. ~~Phase 1 design decisions D1–D10~~: **all decided 2026-12-29**, see [design/phase1-server.md §14](design/phase1-server.md).
 5. ~~Serverless node-locked licenses~~: **dropped** (decided 2026-12-24, ADR-0005).
