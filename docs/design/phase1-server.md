@@ -187,7 +187,7 @@ Default port: TCP **7470**, configurable.
 | RPC | Request | Response |
 |-----|---------|----------|
 | `GetServerInfo` | — | installed licenses (signed files), instance key, server time, chain head |
-| `Checkout` | vendor, product, feature, version, count, client nonce, client info (user, host, pid, app version), last-seen chain position (§8.2) | `LeaseToken` or a typed denial (`NO_SUCH_FEATURE`, `ALL_SEATS_IN_USE`, `VERSION_NOT_COVERED`, `EXPIRED`, `HOST_MISMATCH`, …) |
+| `Checkout` | vendor, product, feature, version, count, client nonce, client info (user, host, pid, app version), the most recent lease token received from this instance (§8.2) | `LeaseToken` or a typed denial (`NO_SUCH_FEATURE`, `ALL_SEATS_IN_USE`, `VERSION_NOT_COVERED`, `EXPIRED`, `HOST_MISMATCH`, …) |
 | `Heartbeat` | lease ID, client nonce | renewed `LeaseToken` |
 | `Checkin` | lease ID | — |
 
@@ -225,6 +225,11 @@ may declare a `dup_group` so repeated checkouts share a seat:
 | `user` | username |
 | `host` | client host |
 | `user_host` | username *and* host. This is typical for engineering tools where one person opens several windows. |
+
+**Trust note:** the username is **reported by the client** and can be faked. For grouping,
+"host" is the **TCP source address the server observes**, not a hostname the client
+reports. This way `host` and `user_host` grouping can't be abused from other machines.
+`user`-only grouping is trust-based and documented as such (see D3).
 
 ## 6. License verification on the server
 
@@ -285,8 +290,12 @@ we make clones **visible**:
 - **Event chain:** every seat grant, renewal, and return appends to a hash chain,
   `head_n = SHA-256(head_{n-1} ‖ event_n)`, stored with each `seq` in SQLite. Each lease
   token carries `(seq, head)`.
-- **Clients act as witnesses:** the SDK remembers the latest `(seq, head)` it has seen for
-  each instance key and sends it with every `Checkout`.
+- **Clients act as witnesses:** the SDK keeps the most recent **signed lease token** it
+  received from each instance key and presents it with every `Checkout`. Only the signed
+  token counts as evidence. A bare `(seq, head)` pair would let any user fake a fork
+  with made-up numbers and trigger the `on_fork` reaction, which with `deny` amounts to a
+  denial of service. Because the token is signed by the instance key, only a genuine
+  server could have produced it.
 - **The server checks it against its own history:**
   - A `seq` that it recorded with a **different head** means a **fork**. Two copies of this
     server have diverged, so a clone exists.
@@ -488,16 +497,300 @@ All tests run in the dev container (`make test`).
 - A copied license is inactive on another host.
 - A cloned server is detected in the E2E scenario.
 
+
 ## 14. Decisions needed
 
-| # | Question | Recommendation |
+Each decision lists the question, why it matters, the alternatives, a recommendation, and
+what changes if you choose otherwise. Summary:
+
+| # | Decision | Recommendation |
 |---|----------|----------------|
-| **D1** | Wire protocol | **connect-go**: one proto definition, serving gRPC for Go and HTTP+JSON for a future C SDK without gRPC. |
-| **D2** | TLS trust model | **Pin TLS to the instance key** (zero config, no CA). Optional customer-CA listener later for a web UI. |
-| **D3** | Default seat grouping | **`none`** (one seat per process). Vendors set `dup_group` per feature. |
-| **D4** | `leaseholdd` in containers/Kubernetes | **Not in v0.1.** Run on a VM or bare metal. Revisit with host-mounted identity or cloud instance identity in Phase 3. |
-| **D5** | When a fork or rollback is detected | **Default `warn`** (alert, metric, logged evidence), because legitimate snapshot restores happen. Vendors can choose `deny` per license. |
-| **D6** | VM servers | **Allowed by default** and recorded in the license. Vendors can set `allow_virtual: false`. |
-| **D7** | Modified-server risk (§8.4) | **Accept and document.** Make vendor-built daemons easy in a later phase. |
-| **D8** | Fingerprint threshold | **60% of bound weight + at least one strong match.** |
-| **D9** | Default port | **7470**, configurable. Any preference? |
+| D1 | Wire protocol | connect-go (gRPC + HTTP/JSON from one definition) |
+| D2 | TLS trust model | Pin TLS to the instance key |
+| D3 | Default seat grouping | `none` (one seat per process) |
+| D4 | `leaseholdd` in containers/Kubernetes | Not in v0.1 |
+| D5 | Reaction to fork/rollback | `warn` by default; `deny` per license |
+| D6 | Servers running in VMs | Allowed, and recorded in the license |
+| D7 | Modified-server risk | Accept and document |
+| D8 | Fingerprint threshold | 60% of bound weight + one strong match |
+| D9 | Default port | 7470 |
+
+---
+
+### D1: Wire protocol
+
+**Question.** Which protocol do clients use to talk to `leaseholdd`?
+
+**Why it matters.** The protocol is the hardest thing to change after release: every
+vendor's shipped application embeds a client. It also decides how hard non-Go SDKs are
+to write, especially the C SDK planned for Phase 3, which most other language bindings
+will build on.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. connect-go** (Connect protocol + gRPC + gRPC-Web from one handler) | One `.proto` is the schema for every language. The same endpoint answers gRPC (Go SDK) and plain `POST /leasehold.v1alpha.LeaseService/Checkout` with JSON (C SDK via libcurl, or `curl` for debugging). Works over HTTP/1.1 and HTTP/2, so it passes old proxies. Small dependency tree. Apache-2.0, CNCF project. | Smaller ecosystem than grpc-go. Non-Go Connect client libraries are fewer, though plain JSON over HTTP makes that matter less. |
+| B. grpc-go + grpc-gateway (REST translation) | The most widely used RPC stack; mature tooling. | Two servers to configure (gRPC plus a REST proxy layer); a heavier dependency tree. A C client means either gRPC C-core (a large C++ dependency, painful to embed in vendor apps) or the REST gateway. gRPC requires HTTP/2 end to end, which some corporate proxies break. |
+| C. Hand-written REST/JSON (net/http + OpenAPI) | Simplest possible stack; every language has HTTP and JSON. | No single schema enforced by codegen, so the schema drifts between SDKs unless OpenAPI is maintained carefully. We'd write by hand what Connect generates. |
+| D. Custom binary TCP protocol (the FlexLM approach) | Smallest messages; no HTTP stack. | Everything by hand: framing, versioning, TLS integration, every SDK. Firewall teams dislike unknown protocols. No benefit at our message rates (heartbeats once a minute). |
+
+**Recommendation: A (connect-go).** It gives a schema-first protocol with gRPC for Go
+*and* a JSON-over-HTTP path for C, with no proxy layer. It also settles PLAN.md open
+question 3.
+
+**If you choose differently.** B adds a gateway component and makes the C SDK harder.
+C means maintaining an OpenAPI spec as the source of truth. D adds roughly 2–3 weeks to
+Phase 1 and to every future SDK.
+
+---
+
+### D2: TLS trust model
+
+**Question.** How does a client know it's talking to the real licensed server, and how is
+the connection encrypted?
+
+**Why it matters.** Lease tokens are already signed by the instance key, so an attacker
+on the network **can't forge seats** whatever TLS does. TLS protects two things: the
+**privacy** of what clients send (usernames, hostnames) and **reliability**, meaning a
+man-in-the-middle can't silently drop or delay traffic undetected. The bigger operational
+issue is that **certificate expiry is a classic cause of license outages**: when the
+certificate expires, every user of every licensed product stops at once.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Self-signed certificate using the instance key; SDK pins it to the `instance_key` in the vendor-signed license** | No configuration and no certificate authority, which suits air-gapped sites. The certificate never needs renewal, because the pin is on the key, not on an expiry date. The client verifies "this is *the* licensed server," which is stronger than "some server with a valid certificate." | Enterprise PKI teams sometimes require certificates from the corporate CA. TLS-inspecting middleboxes would break the connection (rare between hosts on an internal LAN). Ed25519 TLS certificates need OpenSSL 1.1.1+ in a future C SDK. *Variant:* use an ECDSA P-256 TLS key certified by the instance key, for maximum client compatibility. |
+| B. Customer-supplied certificate from the corporate CA; SDK uses the system trust store | Satisfies PKI policy; familiar to admins. | Setup on every install. Expiry causes outages. It proves "a server the CA trusts," not "the licensed server," so we'd still need instance-key checks on top. |
+| C. Leasehold runs its own private CA and distributes the CA certificate to clients | Standard TLS on the wire. | Client machines must get the CA certificate somehow, which is a deployment burden for every vendor app. Still subject to expiry. |
+| D. No TLS; rely on signed tokens only | Simplest. | Usernames and hostnames go over the network in cleartext. Security reviewers will reject it. |
+
+**Recommendation: A**, using the ECDSA P-256 variant if we want the widest compatibility
+for the C SDK. Add B later as an *optional second listener* for the web UI only. SDK
+traffic stays pinned.
+
+**If you choose differently.** B or C adds certificate lifecycle work (renewal, alerts)
+to Phase 1, plus admin documentation; the instance-key check remains either way. D isn't
+recommended.
+
+---
+
+### D3: Default seat grouping (`dup_group`)
+
+**Question.** When the same user starts the app several times, does each instance take a
+seat?
+
+**Why it matters.** This decides how far a customer's purchased seats stretch, so vendors
+care about it commercially and end users notice it immediately. The default also applies
+to every license that doesn't set the field, so changing it later silently changes
+existing customers' entitlements.
+
+**Options** (all remain available per feature; the question is only the default)
+
+| Default | For | Against |
+|---------|-----|---------|
+| **A. `none`**: every checkout takes a seat | Strictest and simplest to explain ("50 seats = 50 running copies"). It can't be gamed. Vendors who want more generous counting set it explicitly. | Users who open three windows use three seats, which may cause complaints if the vendor forgets to set grouping. |
+| B. `user_host`: one seat per user per machine | Matches how engineering tools are commonly licensed; friendly to end users. | Vendors who expected strict counting get generous counting by surprise. |
+| C. `user`: one seat per user across machines | Close to "named user" licensing. | **Spoofable:** the username is reported by the client. A modified or misconfigured client claiming the same username could share one seat across a whole team. |
+| D. `host`: one seat per machine | Good for "per workstation" products. | Shared multi-user hosts (VDI, build servers) count many users as one. |
+
+**Security detail (applies to every option).** The server identifies the "host" by the
+**TCP source address it observes**, not a hostname the client reports, so `host` and
+`user_host` grouping can't be abused from other machines. NAT and VDI gateways can merge
+many users onto one address, which the vendor guide will cover. `user`-only grouping is
+inherently trust-based.
+
+**Recommendation: A (`none`).** A conservative default can be loosened per license
+without surprises; a generous default can't be tightened without breaking customers.
+
+**If you choose differently.** Only the default constant and the documentation change;
+the engine supports all four modes either way.
+
+---
+
+### D4: Running `leaseholdd` in containers / Kubernetes
+
+**Question.** Do we support running the license server as a container in v0.1?
+
+**Why it matters.** Many customers deploy everything to Kubernetes, and some will ask for
+it immediately. But our "one license, one server" guarantee rests on a **host
+fingerprint**, and a container has no stable host identity: MACs and hostnames are
+random, machine-id comes from the image, and pods move between nodes.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Not supported in v0.1**: run on a VM or bare metal (the container image is used only for tests) | The security model stays intact and simple. A license server is a small, stable service that fits easily on one VM. | Kubernetes-only shops must run one VM, which is some friction. |
+| B. Container with host identity mounted in (read-only `/sys`, `/etc/machine-id`, `hostNetwork`, pinned to one node) | Works with the existing fingerprint code. | If the pod moves to another node, the fingerprint no longer matches and licensing stops. Pinning the pod to a node defeats much of Kubernetes' value. Mounting host paths needs privileges that security teams often refuse. |
+| C. Bind to Kubernetes cluster identity (for example the `kube-system` namespace UID) plus a persistent volume for the key | Survives pod rescheduling; Kubernetes-native. | That UID is readable by anyone with API access and is copied by an etcd backup/restore, so a cloned cluster passes. Weaker than hardware binding, and it needs a separate design and threat analysis. |
+| D. Instance key only, with no host fingerprint; rely on fork detection | Works anywhere. | Copying a Kubernetes Secret clones the server in one command, so the only protection left is detection, which network isolation defeats. |
+
+**Recommendation: A for v0.1.** Revisit in Phase 3 with C combined with **cloud instance
+identity** (signed by the cloud provider). That would give managed-Kubernetes customers a
+strong binding.
+
+**If you choose differently.** B adds about 2 days (docs, manifests, a node-pinning
+guide) and an outage risk when pods move. C or D need a new binding type in the license
+format and a threat-model revision, which adds roughly 1–2 weeks.
+
+---
+
+### D5: Reaction to a detected fork (clone) or rollback
+
+**Question.** When the server proves it has been cloned, or restored from an older
+snapshot, what does it do by default?
+
+**Why it matters.** Detection is only useful if something happens next. But **legitimate
+operations trigger the same signals**, so a harsh default can take a customer's licensing
+down during their own disaster recovery:
+- **Backup restore** after a disk failure looks like a rollback.
+- **Disaster-recovery failover**, where a cold-standby copy of the VM is brought up when
+  the primary dies, looks like a clone if any client still holds a token from the old
+  primary.
+- A **VM snapshot revert** after a bad OS update looks like a rollback.
+
+**Abuse resistance (already part of the design, §8.2).** Only lease tokens **signed by
+the instance key** count as evidence. A user can't fake a fork with made-up numbers, so
+false alarms come only from real duplicate or restored servers.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. `warn`** (default): critical log entry, metric, event recorded permanently in the chain; seats keep working | DR and backup restores never cause an outage. The evidence stays in the chain, and Phase 2's signed usage reports carry it to the vendor. | A real clone keeps serving seats until a human acts. |
+| B. `deny`: stop granting new seats for the affected licenses until reactivated | Strongest enforcement. | Customers' DR procedures break exactly when they're needed. Support burden falls on the vendor. |
+| C. `degrade`: freeze at the current seat usage, or cut capacity to a percentage | A middle ground. | Harder to explain. Clones still get some capacity. |
+| D. `reactivate`: requires a vendor-issued unlock file to clear | The vendor is in the loop. | Turns every DR event into a support ticket with the vendor, possibly at 3 a.m. on a weekend. |
+
+In every option, `lhctl integrity ack --reason "…"` lets an admin acknowledge an event.
+The acknowledgment is recorded in the chain, so the vendor sees both the event and the
+customer's explanation.
+
+**Recommendation: A by default; vendors may set `on_fork: deny` per license.** C and D
+are possible later as additional values without a format change.
+
+**If you choose differently.** Making B the default only changes a constant, but the
+admin guide must then cover DR procedures (such as requesting a standby license in
+advance). D requires an unlock-file format, roughly 3 more days.
+
+---
+
+### D6: Servers running in virtual machines
+
+**Question.** Are licenses valid on a `leaseholdd` that runs in a VM?
+
+**Why it matters.** Most enterprise servers are virtual machines. A VM's hardware IDs are
+set by whoever controls the hypervisor, which is what makes cloning possible (§8.3).
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Allow by default**; record `virtualization` in the activation request and the license; `lh-vendor issue` warns; vendor can set `allow_virtual: false` | Works for the majority of real deployments. The vendor sees the platform when issuing and can decide per customer. | Clone risk on VMs is mitigated only by detection (D5). |
+| B. Deny by default; vendor opts in per license | Strongest default. | Fails most customers on day one; vendors would override it almost everywhere. |
+| C. Allow VMs but force stricter settings there (for example `on_fork: deny` automatically) | Tighter where the risk is. | Combines with D5's false-positive problem: VM snapshot reverts are common. |
+| D. Allow VMs only with cloud instance identity | Cryptographic binding in clouds. | Doesn't cover on-prem VMware/Hyper-V, which is the main market. Cloud identity also isn't built until Phase 3. |
+
+**Note on enforceability.** VM *detection* can be hidden too. Hypervisors can present
+host-like DMI strings (VMware's `SMBIOS.reflectHost`, custom QEMU SMBIOS settings).
+`allow_virtual: false` is a speed bump for determined admins, not a guarantee.
+
+**Recommendation: A.**
+
+**If you choose differently.** B or C only change defaults and warnings. D needs the
+Phase 3 cloud work pulled forward.
+
+---
+
+### D7: The modified-server risk (§8.4)
+
+**Question.** What do we do about customers rebuilding `leaseholdd` to ignore seat
+counts?
+
+**Why it matters.** Only the server knows how many seats are out, and it's open source
+running on customer hardware. A rebuilt server still holds the genuine instance key, so
+apps can't tell the difference.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Accept and document**; make vendor-built daemons easy later (a build-time vendor key, reproducible builds, so vendors can ship and sign their own binary) | Honest; consistent with the "keep honest customers honest" stance. Rebuilding is deliberate fraud, which contracts and audits handle. | No technical barrier against a motivated customer. |
+| B. Remote attestation: the TPM measures the `leaseholdd` binary, and the vendor verifies attestation evidence | A real technical barrier. | Requires TPM hardware, IMA/measured boot, and either an online vendor check or evidence shipped in usage reports. Very complex, and doesn't work in most VMs. Post-1.0 at best. |
+| C. Split counting into a closed-source "vendor daemon" (FlexLM's model) | Obfuscation raises the bar. | Contradicts the project's open-source purpose. Vendors can still do it themselves under Apache-2.0. |
+| D. Client-side corroboration (clients gossip their leases to each other, or countersign usage) | Would let clients detect over-counting. | Clients are often on different subnets and the server controls what they see. Complex, and still defeatable. |
+
+**Recommendation: A**, with the vendor-build tooling planned for Phase 2 (already in
+PLAN.md).
+
+**If you choose differently.** B is a major post-1.0 project of its own. C changes the
+project's positioning. D isn't recommended.
+
+---
+
+### D8: Fingerprint match threshold
+
+**Question.** How much of the server's recorded hardware must still match for its
+licenses to stay active?
+
+**Why it matters.** Set it too strict, and every NIC swap or OS reinstall becomes a
+support ticket and a licensing outage. Set it too loose, and copying the license to
+another machine with a few spoofed values works.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Weighted: score ≥ 60% of bound weight, plus at least one strong (weight ≥ 3) match** | Adapts to machines with fewer components (VMs, arm64 boards). Tolerates common maintenance (§3.5 tables). Spoofing only easy components (machine-id, volume, MACs) can never pass. | More complex to explain. Needs good diagnostics (`lhctl hostid --check`). |
+| B. Fixed "N of M" component count (for example 2 of 3) | Simple to explain. | Treats a MAC like a motherboard UUID, so attackers spoof the two easiest components. |
+| C. All components must match | Strictest. | Every NIC replacement or reinstall requires reactivation, a large support burden. |
+| D. Any one strong component matches | Very tolerant. | On a VM the SMBIOS UUID is a hypervisor setting, so one config line would clone the binding. |
+
+**How the percentage plays out** (bare metal, 15 points bound):
+
+| Threshold | Minimum score | Reinstall | Disk + reinstall | Motherboard swap | Copy + spoof easy IDs |
+|-----------|---------------|-----------|------------------|------------------|-----------------------|
+| 50% | 8 | ✅ | ✅ | ✅ (8) | ❌ (4) |
+| **60%** | **9** | ✅ | ✅ | ❌ reactivate | ❌ |
+| 75% | 12 | ✅ (12) | ❌ | ❌ | ❌ |
+
+On VMs (11 points, every value hypervisor-controlled), a lower threshold makes cloning
+via the hypervisor config easier: at 50% (minimum 6), setting the SMBIOS UUID and
+machine-id is enough; at 60% (minimum 7), the disk serial is needed too.
+
+**Recommendation: A at 60%.** A motherboard swap is a reasonable point to require
+reactivation, and the vendor can override `min_score` per license.
+
+**If you choose differently.** Only `lh-vendor`'s default calculation changes. B, C, or
+D change the policy fields in the license format (§5 of the spec).
+
+---
+
+### D9: Default network port
+
+**Question.** Which TCP port does `leaseholdd` listen on by default?
+
+**Why it matters.** Firewall rules and the client's zero-config experience depend on a
+well-known default. Colliding with a port another common service uses causes confusing
+failures.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. 7470** for the API (metrics on a separate opt-in port) | Not used by any well-known license manager or common infrastructure service that we know of. | Must be confirmed against the IANA registry before v0.1. |
+| B. Near FlexLM's range (27000–27009) | License admins already open that range in firewalls. | Risk of colliding with FlexLM on the same host, which is common during migrations; confusing in firewall audits. |
+| C. 443 | Passes every firewall. | Needs root or a capability to bind, and conflicts with web servers. |
+| D. Register an IANA port for "leasehold" | An official assignment; no future conflicts. | Takes time. Can be done alongside A and adopted if granted. |
+
+For reference, other license managers' defaults: FlexLM 27000–27009, RLM 5053,
+Sentinel 1947, LM-X 6200.
+
+**Recommendation: A (7470) now; check the IANA registry and apply for a registered port
+(D) before the v0.1 release.** Claim a metrics port on the Prometheus project's
+default-port list at the same time.
+
+**If you choose differently.** It's a one-line constant change plus documentation, at
+any time before v0.1. After release, changing it breaks firewall rules at customer sites.
