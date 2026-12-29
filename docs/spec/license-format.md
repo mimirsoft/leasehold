@@ -90,7 +90,7 @@ still covered by the signature.
 ```json
 "binding": {
   "type": "server",
-  "instance_key": "base64 Ed25519 public key of the leaseholdd instance",
+  "instance_key": { "alg": "ed25519", "key": "base64 raw public key of the leaseholdd instance" },
   "hostid": {
     "scheme": "lh1",
     "components": [
@@ -105,7 +105,10 @@ still covered by the signature.
 
 `type` MUST be `"server"`. It is the only binding type
 ([ADR-0005](../adr/0005-server-bound-only.md)). `instance_key` is the only `leaseholdd`
-instance allowed to serve this license and sign leases for it. `hostid` is that server's
+instance allowed to serve this license and certify session keys for it. Its `alg` is
+`"ed25519"` (32-byte raw key) or `"ecdsa-p256"` (65-byte uncompressed SEC1 point, used
+for TPM-resident keys). Verifiers MUST reject unknown algorithms.
+(Decision K3 in the [instance key design](../design/instance-key.md).) `hostid` is that server's
 hashed host fingerprint plus its match policy (`min_score`, `require_strong`,
 `allow_virtual`). The optional `on_fork` field (`"warn"` or `"deny"`) sets the reaction
 to detected clones.

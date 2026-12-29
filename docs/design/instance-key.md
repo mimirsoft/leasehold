@@ -1,6 +1,6 @@
 # Design: The Instance Key and Its Protection
 
-- **Status:** Draft for review (decisions K1–K3 in §8)
+- **Status:** Approved 2026-12-29 (K1–K3 decided, §8)
 - **Date:** 2026-12-29
 - **Part of:** [Phase 1 design](phase1-server.md), [ADR-0008](../adr/0008-vendor-built-daemons.md)
 
@@ -37,7 +37,52 @@ can't be used by any *other* code. So protecting this key is the same thing as p
 the license. Every question below is about making it as hard as possible for anything
 except the genuine daemon, on the genuine machine, to use the key.
 
-### 1.3 Its lifecycle constraint
+### 1.3 Why the vendor key doesn't sign lease tokens itself
+
+The vendor's app has only the **vendor public key**, so it's natural to ask why the
+vendor key doesn't sign each lease token. The answer is where the private key would have
+to be.
+
+A lease token is created **at the customer site, in real time**, every time someone starts
+the app, and again every minute as a heartbeat. To sign it with the vendor key, the
+vendor's **private** key would have to sit on the customer's server. Anyone with root on
+that server could then copy it and sign anything: licenses with unlimited seats, perpetual
+expiry, every feature. With a shared vendor key, that's every customer's licenses. The
+vendor's private key must stay at the vendor.
+
+So the vendor signs **once, offline, ahead of time**, and delegates. The license is not
+just a list of features: it's also a **certificate** saying "the server whose public key
+is X may hand out these seats." The app verifies each link with the key named by the link
+before it:
+
+```
+ what the app has          what it checks                         what it learns
+ ────────────────          ──────────────                         ──────────────
+ vendor public key  ──►  license signature valid?             ──►  trust: features, counts,
+ (compiled in)           (signed by vendor private key,            and "instance key = X"
+                          at the vendor's office)
+ instance key X     ──►  session certificate signed by X?     ──►  trust: "session key = Y,
+ (from the license)      (signed on the server once a day)         valid until <time>"
+ session key Y      ──►  lease token signed by Y?             ──►  seat granted
+ (from session cert)     (signed on the server per checkout)
+```
+
+The app never needs the instance key or session key in advance. It learns each one from
+the document above it, which it has already verified. This works the same way as HTTPS:
+the browser has only CA public keys built in, the CA signs a website's certificate once,
+and the website then signs each connection with its own key. Nobody expects the CA to sign
+every web page.
+
+**Why an attacker can't break the chain:**
+- **Their own server** generates its own instance key Z. The license says X, so Z's
+  signatures fail at the second link.
+- **Edit the license to say Z** (or 500 seats): the vendor's signature no longer matches,
+  so it fails at the first link.
+- **Use the genuine key X** on another machine or from a patched daemon: that's why X is
+  sealed to the host and the vendor binary (§4), and why it signs only a daily session
+  certificate (§5).
+
+### 1.4 Its lifecycle constraint
 The license names the public key, and the vendor signs it once, offline. The key must
 therefore **stay the same across restarts, upgrades, and reboots**. If it changed, every
 license would become invalid and the customer would have to reactivate with the vendor,
@@ -71,7 +116,7 @@ that machine and never exists anywhere else.
 ## 3. Can `leaseholdd` hold the key only in memory?
 
 **Not literally.** If the key existed only in RAM, every restart would produce a new key,
-and the license, which names the old key, would stop working (§1.3). Reactivating with
+and the license, which names the old key, would stop working (§1.4). Reactivating with
 the vendor after every reboot is unworkable, especially for air-gapped sites.
 
 **We can get almost all of the benefit with two layers:**
@@ -246,9 +291,11 @@ The goal from D7 is met: defeating Leasehold goes from "edit open-source code" t
 "reverse-engineer a vendor binary." The remaining gap, a determined reverse engineer with
 root, is the same one every commercial on-prem license manager has.
 
-## 8. Decisions needed
+## 8. Decisions (all decided 2026-12-29)
 
 ### K1: Key protection at rest in Phase 1
+
+> **Decided 2026-12-29: Option A**, threshold host sealing with the vendor secret.
 
 | Option | For | Against |
 |--------|-----|---------|
@@ -262,6 +309,8 @@ stores.
 
 ### K2: In-memory session keys in Phase 1
 
+> **Decided 2026-12-29: Option A**, 24 h session certificates rotated every 20 h.
+
 | Option | For | Against |
 |--------|-----|---------|
 | **A. Yes, 24 h session certificates, rotated every 20 h** | The lease-signing key is memory-only. Required later for TPM performance. Puts the token and certificate format in place *before* the protocol freezes, so TPM support arrives without a protocol change. | ~2 days. One more link in the client chain. |
@@ -271,6 +320,8 @@ stores.
 **Recommendation: A.**
 
 ### K3: Instance key algorithm
+
+> **Decided 2026-12-29: Option A**, an algorithm-agile `instance_key` (`ed25519` now, `ecdsa-p256` for TPM). See the license format spec §5.
 
 | Option | For | Against |
 |--------|-----|---------|

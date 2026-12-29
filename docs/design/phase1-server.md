@@ -1,7 +1,7 @@
 # Phase 1 Design: Single Server, Floating Seats (v0.1)
 
-- **Status:** Approved 2026-12-29 (D1–D10). Instance-key decisions K1–K3 are pending in
-  [instance-key.md](instance-key.md).
+- **Status:** Approved 2026-12-29. All decisions (D1–D10 here, K1–K3 in
+  [instance-key.md](instance-key.md)) are made; ready for implementation.
 - **Date:** 2026-12-24
 - **Platform:** Linux only, amd64 and arm64 ([ADR-0004](../adr/0004-linux-only.md))
 - **Licensing model:** every license is bound to exactly one `leaseholdd`. There are no
@@ -589,6 +589,9 @@ All tests run in the dev container (`make test`).
 
 ## 14. Decisions (all decided 2026-12-29)
 
+New to the trust chain? [instance-key.md §1.3](instance-key.md) explains why the vendor key
+signs the license but not the lease tokens.
+
 Each decision lists the question, why it matters, the alternatives, a recommendation, and
 what changes if you choose otherwise. Summary:
 
@@ -604,9 +607,9 @@ what changes if you choose otherwise. Summary:
 | D8 | Fingerprint threshold | ✅ **Decided 2026-12-29:** 60% of bound weight + one strong match |
 | D9 | Default port | ✅ **Decided 2026-12-29:** 7470 for the reference build (IANA check before v0.1); vendor builds set their own |
 | D10 | Storing per-customer vendor keys | ✅ **Decided 2026-12-29:** independent key per customer, encrypted keystore |
-| K1 | Instance key protection at rest | ⏳ Proposed: threshold host sealing + vendor secret ([instance-key.md](instance-key.md) §8) |
-| K2 | In-memory session keys | ⏳ Proposed: 24 h session certificates |
-| K3 | Instance key algorithm | ⏳ Proposed: algorithm-agile field (Ed25519 now, P-256 for TPM) |
+| K1 | Instance key protection at rest | ✅ **Decided 2026-12-29:** threshold host sealing + vendor secret ([instance-key.md](instance-key.md) §8) |
+| K2 | In-memory session keys | ✅ **Decided 2026-12-29:** 24 h session certificates |
+| K3 | Instance key algorithm | ✅ **Decided 2026-12-29:** algorithm-agile field (Ed25519 now, P-256 for TPM) |
 
 ---
 
