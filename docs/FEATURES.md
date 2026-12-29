@@ -106,7 +106,7 @@ server discovery (env var, config file, DNS SRV), and failover across a server l
 | Feature | Tier |
 |---------|------|
 | Key generation; private key in a file, or via PKCS#11/HSM | MVP (file), v1.0 (HSM) |
-| **Per-customer signing keys**: keystore mapping customer → key, `issue --customer` selects it, `keygen --emit go\|c\|json` for per-customer app builds ([ADR-0007](adr/0007-per-customer-vendor-keys.md)) | MVP |
+| **Per-customer keys and builds (default)**: `lh-vendor customer init` creates license key, renewal key, and sealing secret per customer; build bundle for per-customer app and `leaseholdd` builds; shared-key mode is opt-in ([ADR-0007](adr/0007-per-customer-vendor-keys.md)) | MVP |
 | Issue licenses from a YAML/JSON spec; verify / inspect license files | MVP |
 | Process signed activation requests into server-bound license files | MVP |
 | Library API so vendors can embed issuing in their own portal/CRM | v1.0 |

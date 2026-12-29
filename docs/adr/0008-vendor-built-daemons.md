@@ -21,7 +21,7 @@ build that seals that key with a secret only it holds removes that path.
   |-------|--------|
   | `VENDOR` (id) | The daemon serves exactly this vendor. |
   | `VENDOR_PUBKEYS` | Baked-in trust; no runtime key pinning. |
-  | `SEAL_SECRET` | From `lh-vendor build-secret`; protects the instance key at rest. |
+  | `SEAL_SECRET` | **Per customer** (ADR-0007), from `lh-vendor build-secret --customer <id>`; protects the instance key at rest. |
   | `DEFAULT_PORT` | The daemon's listen port. |
   | `BINARY_NAME` | Install name, for example `acme-licd`. |
 

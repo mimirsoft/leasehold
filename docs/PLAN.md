@@ -77,7 +77,7 @@ docs/             plan, features, ADRs, specs
 - [ ] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching
 - [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests; per-customer keystore (ADR-0007)
 - [ ] `leaseholdd`: SQLite store, activation, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
-- [ ] Vendor builds (ADR-0008): `make vendor-build`, `lh-vendor build-secret`, baked-in vendor keys, one vendor per daemon with per-vendor paths, units, and discovery
+- [ ] Vendor builds (ADR-0008): `make vendor-build`, `lh-vendor customer init` / `build-secret` (per-customer, ADR-0007), baked-in customer keys, one vendor per daemon with per-vendor paths, units, and discovery
 - [ ] Instance key protection ([design/instance-key.md](design/instance-key.md)): `KeyStore`, threshold host sealing with the vendor secret, 24 h in-memory session keys, memory hygiene
 - [ ] Lease tokens signed by the session key; TLS pinned via the session certificate
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon

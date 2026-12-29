@@ -60,11 +60,13 @@ The chain of trust, from the vendor's point of view:
 4. **The app checks the whole chain** using only the vendor public key compiled into it.
    It doesn't need to contact the vendor.
 
-### 2.1 Per-customer vendor keys (supported deployment model)
+### 2.1 Per-customer vendor keys (default deployment model)
 
-A vendor may use **one signing key per customer site** instead of one key for all
-customers, and ship each customer an app build with that customer's public key embedded
-([ADR-0007](../adr/0007-per-customer-vendor-keys.md)). Nothing in the trust chain
+By default, a vendor uses **one signing key per customer site** and ships each customer
+an app build and a `leaseholdd` build with that customer's public key embedded
+([ADR-0007](../adr/0007-per-customer-vendor-keys.md)). Each customer's `leaseholdd`
+also has its own sealing secret. One shared key for all customers is an explicit opt-in
+(`--shared-key`). Nothing in the trust chain
 changes: "vendor key" in steps 1 and 4 simply means *this customer's* key.
 
 ```
@@ -96,7 +98,7 @@ What it costs the vendor:
 
 With vendor-built daemons (ADR-0008), the customer's `leaseholdd` build also has that
 customer's public key baked in, so it accepts no other key, and there's no pinning step.
-A single vendor key and per-customer keys can coexist in one vendor's business.
+Vendors who opt into shared-key mode use the same library and protocol; they give up the isolation in the table above.
 
 ## 3. Server host fingerprint
 

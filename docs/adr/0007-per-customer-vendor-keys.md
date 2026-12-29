@@ -1,41 +1,70 @@
-# ADR-0007: Per-customer vendor signing keys are a first-class deployment model
+# ADR-0007: Per-customer keys and customer-specific builds are the default model
 
-- **Status:** Accepted
+- **Status:** Accepted (revised 2026-12-29: per-customer is now the default, with per-customer sealing secrets)
 - **Date:** 2026-12-29
-- **Detail:** [Phase 1 design](../design/phase1-server.md) §2.1 and D10
+- **Detail:** [Phase 1 design](../design/phase1-server.md) §2.1 and D10,
+  [instance key design](../design/instance-key.md) §4.3, [renewal design](../design/license-renewal.md)
 
 ## Context
 
-Some vendors want a separate signing keypair for each customer site, and a separate app
-build for each customer that embeds that customer's public key. The goals are to stop
-one customer's app from using another customer's license server, to make leaked
-binaries traceable, and to limit the damage if a key is compromised.
+Vendors using Leasehold want to stop one customer's app from using another customer's
+license server, to make leaked binaries traceable to a customer, and to limit the damage
+from any one compromised key or reverse-engineered binary. The way to get all three is
+to give each customer site its own keys and its own builds.
 
 ## Decision
 
-- Leasehold supports **one vendor key per customer** as well as the classic single vendor
-  key. The license format and wire protocol need no changes: the SDK trusts whatever keys
-  are compiled into the build, and `key-id` selects among them.
-- `lh-vendor` provides a **keystore** that maps customer IDs to keys:
-  - `keygen --customer <id>` creates a key and emits the public key in forms a build
-    pipeline can use (Go source, C header, JSON).
-  - `issue --customer <id>` selects the key from the keystore, and refuses if the license's
-    `customer.id` doesn't match the key's customer.
-- **Keystore (D10, decided 2026-12-29):** every customer key is an independent random
-  Ed25519 key. Each key file is encrypted individually with age (passphrase via scrypt,
-  or age recipients). A plaintext index maps customer ID → key-id → file and contains no
-  secrets. There is no master secret, so the files can be stored and backed up separately.
-  HSM storage (one key object per customer) follows in v1.0.
-- `leaseholdd` pins vendor keys per site as before. Each site simply pins its own
-  customer key.
+### 1. Per-customer is the default
+For every customer, the vendor holds a separate set of key material and produces a
+separate pair of builds:
+
+| Per-customer item | Private part lives | Public part / use |
+|-------------------|--------------------|-------------------|
+| **License key** (Ed25519) | Vendor keystore, offline | Public key baked into **that customer's vendor app build** and **that customer's `leaseholdd` build**. Signs licenses. |
+| **Renewal key** | Vendor keystore or renewal service; may be online, because it can only extend time ([renewal design](../design/license-renewal.md)) | Named inside the license, **not** baked into any build, so it can be rotated with a new license instead of new builds. Signs renewal certificates. |
+| **Sealing secret** | Only inside **that customer's `leaseholdd` build** | Protects the instance key at rest ([instance-key.md](../design/instance-key.md) §4.3). |
+
+| Per-customer build | Contains |
+|--------------------|----------|
+| Vendor app | Customer license public key |
+| `leaseholdd` | Customer license public key, customer sealing secret, vendor ID, port, binary name |
+
+### 2. `lh-vendor` works per customer by default
+- `lh-vendor customer init <id>` creates the license key, renewal key, and sealing secret
+  together, and emits a build bundle (Go source, C header, JSON) for the vendor's build
+  pipeline.
+- `keygen`, `issue`, `renew`, and `build-secret` **require `--customer <id>`**. `issue`
+  refuses if the license's `customer.id` doesn't match the key's customer.
+- **Shared-key mode** (one key and one build for all customers) remains available for
+  vendors who don't want per-customer builds. It must be chosen explicitly
+  (`--shared-key`), and `lh-vendor` warns that it gives up the isolation properties
+  below. The library and protocol are identical in both modes.
+
+### 3. Keystore (D10, decided 2026-12-29)
+- Every customer key and secret is independent and random. There is no master secret.
+- Each file is encrypted individually with age (passphrase via scrypt, or age
+  recipients). A plaintext index maps customer ID → key-ids → files and contains no
+  secrets.
+- Files can be stored and backed up separately. HSM storage (one object per customer)
+  follows in v1.0.
+
+### 4. Per-customer sealing secrets
+Each customer's `leaseholdd` gets its **own** sealing secret, never one shared across a
+vendor's customers.
 
 ## Consequences
 
-- An app build for customer A refuses customer B's server cryptographically, before it
-  sends any client data.
-- Vendors take on per-customer builds and key backup. A lost customer key means a new
-  app build for that customer, until key rotation (v1.0) exists.
-- The isolation is only as strong as the keystore storage (D10). The docs must explain
-  that a single unencrypted directory of keys is still one target.
-- A later two-level model (vendor root + certified per-customer issuing keys, for
-  vendors who want one build) can coexist; it would add a `key_cert` field to the format.
+- **Cross-customer isolation is cryptographic.** Customer A's app refuses customer B's
+  server before sending any client data, and A's `leaseholdd` accepts no license from B's key.
+- **A reverse-engineered binary compromises one customer, not all.** The sealing secret
+  recovered from customer A's `leaseholdd` can't unseal the instance key at any other site.
+- **Leaks are traceable.** Every vendor app and `leaseholdd` binary carries one
+  customer's key-id.
+- **Vendor costs:** two builds per customer, and a keystore to back up. A lost license key
+  means new builds for that customer until key rotation (v1.0) exists. A lost renewal key
+  needs only a re-issued license naming a new renewal key.
+- The isolation is only as strong as the keystore storage. The docs must explain that a
+  single unencrypted directory of keys is still one target.
+- A later two-level model (vendor root plus certified per-customer issuing keys, for
+  vendors who want one app build) can coexist with this. It would add a `key_cert` field
+  to the format.

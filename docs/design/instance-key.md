@@ -209,9 +209,12 @@ license. If a successful unseal re-sealed with the current components, a machine
 replaced one part at a time and keep its identity forever. After a hardware change the
 customer reactivates, and that re-seals.
 
-### 4.3 The vendor sealing secret
-- Generated per vendor, or per customer build, by `lh-vendor build-secret` and injected
-  at build time as a generated Go source file (ADR-0008).
+### 4.3 The sealing secret (per customer)
+- **One per customer** ([ADR-0007](../adr/0007-per-customer-vendor-keys.md)), generated
+  by `lh-vendor customer init` / `build-secret --customer <id>` and injected into that
+  customer's `leaseholdd` build as a generated Go source file (ADR-0008). A secret
+  reverse-engineered from one customer's binary can't unseal the instance key at any
+  other customer's site.
 - It's the **only** secret in the vendor's daemon binary. Its protection is code
   obfuscation. Vendors may build with an obfuscator such as `garble`, plus their own
   anti-tamper measures. Without hardware support (§6), recovering it is possible, but
