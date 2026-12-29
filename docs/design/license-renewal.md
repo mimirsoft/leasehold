@@ -1,6 +1,6 @@
 # Design: Short-Lived License Validity and Renewal
 
-- **Status:** Proposed. Decisions R1–R5 in §8.
+- **Status:** Approved 2026-12-29 (R1–R5 decided, §6)
 - **Date:** 2026-12-29
 - **Related:** [Phase 1 design](phase1-server.md), [instance key design](instance-key.md),
   [license format spec](../spec/license-format.md), ADR-0007 (per-customer keys)
@@ -161,9 +161,11 @@ weaken the bound (R4).
 | **1** (format must be in place before v0.1 freezes it) | `renewal` block in the license spec; renewal certificate and request formats; server and SDK enforcement; checkpoint check against own chain; `lhctl renewal-request`/`install`; `lh-vendor renew` with renewal history; alerts and metrics | ~5 d |
 | **2** | Optional online renewal: an `lh-renewd` service the vendor runs, and automatic outbound renewal from `leaseholdd` for sites that opt in (R5) | ~5 d |
 
-## 6. Decisions needed
+## 6. Decisions (all decided 2026-12-29)
 
 ### R1: Renewal mechanism
+
+> **Decided 2026-12-29: Option A.** A separate renewal certificate signed by a limited-power, per-customer renewal key.
 
 | Option | For | Against |
 |--------|-----|---------|
@@ -175,6 +177,8 @@ weaken the bound (R4).
 
 ### R2: Renewal period
 
+> **Decided 2026-12-29: Option A.** Set by the vendor per license; `lh-vendor` defaults to 30 days; range 7–365 days, or no renewal.
+
 | Option | For | Against |
 |--------|-----|---------|
 | **A. Vendor sets it per license; `lh-vendor` defaults to 30 days; allowed range 7–365 days; no renewal at all also allowed** | Fits connected sites (30 days) and air-gapped ones (90 days is common) without forcing either. | Vendors must choose; the docs need guidance. |
@@ -185,6 +189,8 @@ weaken the bound (R4).
 
 ### R3: Who enforces the renewal window
 
+> **Decided 2026-12-29: Option A.** Server and SDK both.
+
 | Option | For | Against |
 |--------|-----|---------|
 | **A. Server and SDK both** | A patched server can't keep apps working past the window. This is the property that makes renewal a security control. | The client needs a reasonable clock (24 h tolerance). |
@@ -193,6 +199,8 @@ weaken the bound (R4).
 **Recommendation: A.**
 
 ### R4: What happens when the window lapses
+
+> **Decided 2026-12-29: Option A.** Hard stop for new checkouts; existing leases run to their TTL; slack comes from renewing early.
 
 | Option | For | Against |
 |--------|-----|---------|
@@ -203,6 +211,8 @@ weaken the bound (R4).
 **Recommendation: A.** Vendors who want softer behavior choose a longer period instead.
 
 ### R5: Online renewal
+
+> **Decided 2026-12-29: Option A.** File-based in Phase 1; optional automatic online renewal (`lh-renewd`) in Phase 2, opt-in per site.
 
 | Option | For | Against |
 |--------|-----|---------|

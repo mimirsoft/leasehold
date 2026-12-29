@@ -72,7 +72,7 @@ docs/             plan, features, ADRs, specs
 - [x] Threat model (`docs/threat-model.md`)
 - [x] Phase 1 detailed design for review (`docs/design/phase1-server.md`)
 
-### Phase 1: v0.1 "Single server, floating seats" (≈12 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
+### Phase 1: v0.1 "Single server, floating seats" (≈13 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
 - [ ] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
 - [ ] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching
 - [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests; per-customer keystore (ADR-0007)
@@ -82,7 +82,7 @@ docs/             plan, features, ADRs, specs
 - [ ] Lease tokens signed by the session key; TLS pinned via the session certificate
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection
-- [ ] *(Proposed)* Short-lived license validity + renewal certificates ([design/license-renewal.md](design/license-renewal.md), decisions R1–R5)
+- [ ] Short-lived license validity + renewal certificates ([design/license-renewal.md](design/license-renewal.md)): renewal key per customer, `lhctl renewal-request`, `lh-vendor renew`, server + SDK enforcement, expiry alerts
 - [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors
 - [ ] `lhctl status | licenses | leases | revoke | activation-request | install | hostid | integrity`
 - [ ] Prometheus metrics, JSON logs; hardened systemd unit, deb/rpm
@@ -93,6 +93,7 @@ docs/             plan, features, ADRs, specs
 - [ ] Borrowing, grace/overdraft, named-user reservations, policy file
 - [ ] Hash-chained audit log, usage report export (plain + vendor-signed); fork evidence in reports
 - [ ] Read-only web dashboard (embedded in the binary)
+- [ ] Optional online renewal: vendor-run `lh-renewd`, opt-in automatic renewal from `leaseholdd`
 
 ### Phase 3: v0.3 "Bindings & cloud" (6 weeks)
 - [ ] C SDK with a stable ABI (`libleasehold.so`), using HTTP+JSON

@@ -77,6 +77,7 @@ application. It is a hint, not a security property: the signature check is what 
 | `binding` | object | ✔ | What the license is locked to (§5). |
 | `features` | array | ✔ | One or more entitlements (§6). |
 | `supersedes` | array of string | | `license_id`s this license replaces (v1.0 revocation chain). |
+| `renewal` | object | | `{ "period_days": int (7–365), "renewal_key": { "alg", "key" } }`. If present, the license is usable only while a valid **renewal certificate** signed by `renewal_key` covers the current time ([renewal design](../design/license-renewal.md)). |
 | `metadata` | object | | Free-form vendor data (string values only). Signed, but not interpreted by Leasehold. |
 
 **time** is an RFC 3339 string in UTC with a `Z` suffix and second precision, for example
@@ -153,7 +154,8 @@ A verifier MUST perform all of these steps in order and fail closed:
 5. Check the time window: `not_before ≤ now ≤ not_after`, where `now` comes from the
    clock-integrity guard (see the threat model).
 6. Check the binding (§5). The server checks instance key + host fingerprint; the SDK checks that `instance_key` matches the server it is talking to.
-7. On feature lookup, check `version_max` and the feature's own `not_after`.
+7. If `renewal` is present, require a renewal certificate that is signed by `renewal.renewal_key`, names this `license_id` and instance key, and covers `now`; its window may not exceed `period_days` or end after the license's `not_after`. Both the server and the SDK MUST perform this check.
+8. On feature lookup, check `version_max` and the feature's own `not_after`.
 
 Implementations MUST verify the signature (step 3) before acting on any payload field.
 

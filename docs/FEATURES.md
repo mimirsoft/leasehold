@@ -37,6 +37,7 @@ compliance easy.
 | Metered / usage-based (count of runs, CPU-hours) with signed usage reports for billing | Later |
 | Grace periods & overdraft (allow N% over the limit, flagged in reports) | v1.0 |
 | Trial / evaluation licenses | MVP (a short-expiry server-bound license) |
+| Short-lived validity with renewal certificates (vendor-set period, default 30 days; vendor revokes by not renewing) | MVP (file-based); online renewal v0.2 |
 
 ### Server (`leaseholdd`)
 

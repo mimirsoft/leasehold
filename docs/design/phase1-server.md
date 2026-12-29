@@ -569,7 +569,8 @@ All tests run in the dev container (`make test`).
 | 15 | systemd unit, sysusers, deb/rpm, release config | 2 d |
 | 16 | E2E compose suite + load test | 3 d |
 | 17 | Docs: admin install guide, vendor integration guide | 2 d |
-| | **Total** | **~60 d (≈12 weeks at 1 FTE)** |
+| 18 | License renewal ([license-renewal.md](license-renewal.md)): formats, server + SDK enforcement, checkpoint check, `lhctl`/`lh-vendor` commands, alerts | 5 d |
+| | **Total** | **~65 d (≈13 weeks at 1 FTE)** |
 
 **Order:** 1 → 2 → (3 ∥ 5) → 4 → 6 → 7 → 7a → 7b → 7c → 8 → 9 → 10 → 11 → 12 → 13 → 7d → 14/15 → 16 → 17.
 
