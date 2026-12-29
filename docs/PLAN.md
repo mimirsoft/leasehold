@@ -75,7 +75,7 @@ docs/             plan, features, ADRs, specs
 ### Phase 1: v0.1 "Single server, floating seats" (≈10 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
 - [ ] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
 - [ ] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching
-- [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests
+- [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests; per-customer keystore (ADR-0007)
 - [ ] `leaseholdd`: SQLite store, activation, vendor-key pinning, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
 - [ ] Lease tokens signed by the instance key; TLS pinned to the instance key
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon

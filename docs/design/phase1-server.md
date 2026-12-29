@@ -54,6 +54,43 @@ The chain of trust, from the vendor's point of view:
 4. **The app checks the whole chain** using only the vendor public key compiled into it.
    It doesn't need to contact the vendor.
 
+### 2.1 Per-customer vendor keys (supported deployment model)
+
+A vendor may use **one signing key per customer site** instead of one key for all
+customers, and ship each customer an app build with that customer's public key embedded
+([ADR-0007](../adr/0007-per-customer-vendor-keys.md)). Nothing in the trust chain
+changes: "vendor key" in steps 1 and 4 simply means *this customer's* key.
+
+```
+ lh-vendor keystore            customer A site                    customer B site
+ ├─ acme/cust-A.key ──signs──► license A ─► leaseholdd A ◄── app build A (cust-A.pub)
+ └─ acme/cust-B.key ──signs──► license B ─► leaseholdd B ◄── app build B (cust-B.pub)
+                                                 ▲
+                         app build A ── ✗ ───────┘  (license B is signed by key B, not key A)
+```
+
+What it adds:
+
+| Benefit | How |
+|---------|-----|
+| **No cross-customer seat sharing** | App build A trusts only key A. Pointed at customer B's server (a partner company, a subsidiary over VPN, a leaked hostname), it finds no license it can verify and refuses before sending any client data. With one shared vendor key, app A would accept B's server. |
+| **Leaked binaries are traceable and contained** | A binary found on a warez site carries one customer's public key (key-id), which identifies its source. It works only against that customer's server. |
+| **Smaller blast radius** (if keys are stored separately, see D10) | A compromised customer key can forge licenses only for that customer's app builds. |
+| **Per-customer retirement** | Ending a customer relationship means retiring one key. No other customer is affected. |
+
+What it costs the vendor:
+- **A build per customer.** Each app build embeds that customer's key, via `//go:embed`
+  or `-ldflags -X`. `lh-vendor keygen --customer <id> --emit go|c|json` produces the
+  artifact for the build pipeline.
+- **Key management at scale.** `lh-vendor` gets a keystore that maps customer IDs to
+  keys and key-ids. `lh-vendor issue --customer <id>` selects the right key automatically,
+  so the wrong customer's key can't be used by mistake.
+- **Backup is critical.** A lost customer key means that customer needs a new app build
+  before they can receive new licenses. Key rotation, planned for v1.0, eases this.
+
+`leaseholdd` needs nothing special: each site pins whichever vendor key its licenses
+use. A single vendor key and per-customer keys can coexist in one vendor's business.
+
 ## 3. Server host fingerprint
 
 `leaseholdd` runs as a dedicated system user with one extra capability,
@@ -532,6 +569,7 @@ what changes if you choose otherwise. Summary:
 | D7 | Modified-server risk | Accept and document |
 | D8 | Fingerprint threshold | 60% of bound weight + one strong match |
 | D9 | Default port | 7470 |
+| D10 | Storing per-customer vendor keys | Independent key per customer, encrypted keystore |
 
 ---
 
@@ -595,6 +633,12 @@ traffic stays pinned.
 **If you choose differently.** B or C adds certificate lifecycle work (renewal, alerts)
 to Phase 1, plus admin documentation; the instance-key check remains either way. D isn't
 recommended.
+
+**Per-customer vendor keys** (§2.1) work unchanged with Option A. The client's single
+trust anchor is the customer-specific public key in its build. It verifies the license,
+which certifies the instance key, which endorses the TLS key. An app build for customer A
+connecting to customer B's server fails at step 4 of §7, before it sends any client
+data. How the vendor stores many keys is D10.
 
 ---
 
@@ -816,3 +860,36 @@ default-port list at the same time.
 
 **If you choose differently.** It's a one-line constant change plus documentation, at
 any time before v0.1. After release, changing it breaks firewall rules at customer sites.
+
+---
+
+### D10: How `lh-vendor` stores per-customer keys
+
+**Question.** When a vendor uses one signing key per customer (§2.1), how are those keys
+generated and stored?
+
+**Why it matters.** The per-customer model is only as strong as the separation between
+keys. If every customer key can be recovered from one secret, or all sit unencrypted in
+one directory, stealing that one secret forges licenses for every customer anyway. On
+the other hand, more independent secrets means more backups to get right, and losing
+one forces a new app build for that customer.
+
+**Options**
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Independent random key per customer, in an encrypted keystore** (each key file encrypted with a passphrase or with `age`; an index maps customer ID → key-id) | True isolation is *possible*: keys can be split across machines, operators, or HSM slots, and one leaked key affects one customer. Each key can be rotated or retired on its own. | The whole keystore must be backed up, and every new customer adds a key to it. Isolation is only real if the vendor actually separates storage; a single keystore on one laptop is still one target. |
+| B. Keys derived from one master seed: `seed_c = HKDF(master, "leasehold-customer-key-v1" ‖ customer_id)` | Only one secret to back up; any customer key can be regenerated on demand. Simple operations. | **The master seed is the single point of failure:** its compromise forges licenses for every customer, which removes the blast-radius benefit. The other benefits remain: binaries stay tied to one customer and cross-customer sharing is still blocked. Rotating one customer means changing the derivation label. |
+| C. Two-level chain: one embedded **vendor root key** plus per-customer **issuing keys** certified by the root | One app build for everyone; the root can stay offline. | Doesn't give your model's main property: an app trusting the root accepts *any* customer's server unless it also has a customer ID compiled in. Needs a key-certificate field in the license format. Better suited to vendors who *don't* want per-customer builds. |
+| D. HSM/PKCS#11 with one key object per customer | Strongest; keys can't be extracted. | HSMs limit the number of key objects and cost money. Planned for v1.0 in any case. A builds toward it naturally. |
+
+**Recommendation: A** for Phase 1. It's the only option that delivers every §2.1
+benefit, and it extends directly to D (HSM, one object per customer) in v1.0. The vendor
+guide will recommend keeping the keystore offline and backed up in two places. B could be
+added later as an opt-in "convenience mode" with its trade-off spelled out. C is worth
+offering in a later phase for vendors who prefer a single build, since the two models
+can coexist.
+
+**If you choose differently.** B is a smaller keystore implementation (about 1 day less).
+C needs a license-format addition (a `key_cert` field, verified in the SDK), roughly
+3–4 days, and a spec change before the format freezes at v0.1.
