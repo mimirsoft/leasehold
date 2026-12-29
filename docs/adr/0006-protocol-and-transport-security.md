@@ -18,8 +18,9 @@
   fallback, and no configuration to re-enable them.
 - **Key exchange:** prefer the hybrid post-quantum `X25519MLKEM768` group, fall back to
   `X25519`. No 0-RTT.
-- **Trust:** no certificate authorities. The server's TLS key (ECDSA P-256) is endorsed by
-  its Ed25519 instance key, which the vendor certifies in the license. Clients pin the TLS
+- **Trust:** no certificate authorities. The server's TLS key (ECDSA P-256) is certified
+  through a short-lived session certificate signed by its instance key, which the vendor
+  certifies in the license ([ADR-0008](0008-vendor-built-daemons.md)). Clients pin the TLS
   peer key to that chain and disconnect before sending any client data if it doesn't
   verify.
 - The web UI and metrics listeners (later phases) may use customer-supplied certificates;

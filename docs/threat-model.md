@@ -37,13 +37,13 @@ make informed choices.
 |---|--------|------------|---------------|
 | A1 | Edit a field in the license file | Ed25519 signature over JCS-canonical payload | None (barring a crypto break) |
 | A2 | Swap in a license signed for another vendor/product | `vendor`/`product` checked against SDK config; per-vendor `key-id` | None |
-| A3 | Install the same license on a second `leaseholdd` | License names one instance key + server fingerprint; a new instance has a different key, and a copied data dir fails the fingerprint | Defeated only by cloning the whole server (A5) |
+| A3 | Install the same license on a second `leaseholdd` | License names one instance key + server fingerprint; a new instance has a different key, and a copied data dir holds only a sealed key that can't be unsealed on other hardware | Defeated only by cloning the whole server (A5) |
 | A4 | Spoof host identifiers (MAC, machine-id, hostname) | Prefer hardware IDs that are hard to change from user space (SMBIOS UUID, disk serials); a single weak component can't satisfy the policy | A root user with a hypervisor can set any SMBIOS value; see A5 |
 | A5 | Clone the `leaseholdd` VM (identical key + fingerprint) or restore a snapshot | **Detected, not prevented:** fork/rollback detection through the hash-chained event log with clients as witnesses, LAN beacon; optional `allow_virtual: false` or `on_fork: deny` | A clone on a fully isolated network with no shared clients goes unnoticed until usage reports diverge. TPM-bound keys (later) close this on physical hardware. |
 | A6 | Roll back the system clock to extend expiry | Persisted high-water mark of "latest time seen", plus filesystem timestamp heuristics; tolerance window for legitimate clock correction | Deleting the state file *and* faking file timestamps defeats it. Raises the effort; not airtight offline. |
-| A7 | Forge a "seat granted" response from a fake server | Lease tokens signed by the instance key, which the vendor certifies in the license | None, unless the instance key is stolen |
+| A7 | Forge a "seat granted" response from a fake server | Lease tokens signed by a session key, certified by the instance key, which the vendor certifies in the license | None, unless the sealed instance key is unsealed by an attacker (A9) or a session key is extracted from memory (valid ≤ 24 h) |
 | A8 | Replay an old lease token | Token includes client nonce, lease ID, and short expiry | Within one TTL window only |
-| A9 | Rebuild `leaseholdd` from source to ignore seat counts | **Out of scope.** The server is open source on customer hardware, so counting is trusted to it. This is deliberate fraud, handled contractually. Vendors may ship their own obfuscated daemon builds. | Accepted and documented |
+| A9 | Rebuild or patch `leaseholdd` to ignore seat counts | **Mitigated** ([ADR-0008](adr/0008-vendor-built-daemons.md)): vendors ship their own builds; the instance key is sealed with a vendor secret, so the open-source build can't use it; leases are signed by 24 h in-memory session keys | Reverse engineering the vendor binary (secret extraction or in-place patching), the same exposure as proprietary license managers. TPM-resident keys (later) stop key extraction but not same-host patching. |
 | A10 | Exhaust seats (DoS by a rogue client) | Per-user/host limits, admin revoke, lease TTL | Policy-dependent |
 | A11 | Malformed license or activation file crashes the parser | Fuzzing in CI, strict size limits, memory-safe language | Bugs in non-Go SDKs (C), mitigated by fuzzing and shared test vectors |
 | A12 | Host ID data leaks customer hardware inventory | Components are hashed with a vendor-specific salt before leaving the host | Brute-forcing low-entropy components (hostname) is possible; we document what is collected |
@@ -54,4 +54,5 @@ make informed choices.
 - Hiding the embedded public key. It's a public key, so secrecy isn't needed.
 - Preventing a bit-for-bit server VM clone on an isolated network (A5). We detect it where
   possible; prevention needs a hardware root of trust (TPM, planned for later).
-- Preventing a customer from running a modified `leaseholdd` (A9).
+- Fully preventing a determined reverse engineer from patching a vendor's `leaseholdd`
+  build (A9). We raise the bar to reverse engineering; beyond that it's a contractual matter.

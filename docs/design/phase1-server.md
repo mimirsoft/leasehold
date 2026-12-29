@@ -1,20 +1,24 @@
 # Phase 1 Design: Single Server, Floating Seats (v0.1)
 
-- **Status:** Approved 2026-12-29. All decisions in §14 are made; ready for implementation.
+- **Status:** Approved 2026-12-29 (D1–D10). Instance-key decisions K1–K3 are pending in
+  [instance-key.md](instance-key.md).
 - **Date:** 2026-12-24
 - **Platform:** Linux only, amd64 and arm64 ([ADR-0004](../adr/0004-linux-only.md))
 - **Licensing model:** every license is bound to exactly one `leaseholdd`. There are no
   serverless licenses ([ADR-0005](../adr/0005-server-bound-only.md)).
-- **Related:** [license format spec](../spec/license-format.md), [threat model](../threat-model.md)
+- **Deployment model:** vendors build their own `leaseholdd`, one vendor per daemon, with keys
+  baked in ([ADR-0008](../adr/0008-vendor-built-daemons.md)).
+- **Related:** [instance key design](instance-key.md), [license format spec](../spec/license-format.md), [threat model](../threat-model.md)
 
 ## 1. Scope
 
 At the end of Phase 1:
 
 1. A vendor generates a signing key, embeds the public key in their app via the Go SDK,
-   and issues licenses with `lh-vendor`.
-2. A customer installs `leaseholdd` on a Linux server, generates an **activation request**,
-   and receives a license **bound to that one server**.
+   builds **their own `leaseholdd`** with `make vendor-build` (vendor keys and sealing
+   secret baked in), and issues licenses with `lh-vendor`.
+2. A customer installs the vendor's `leaseholdd` on a Linux server, generates an
+   **activation request**, and receives a license **bound to that one server**.
 3. The vendor's app checks out seats from `leaseholdd`, renews them with heartbeats, and
    returns them. Seats held by crashed clients return to the pool automatically.
 4. The same license **can't** be served by a second `leaseholdd`, and cloning the server is
@@ -30,12 +34,12 @@ See [PLAN.md](../PLAN.md).
  VENDOR (offline)                          CUSTOMER SITE
 ┌───────────────────┐                     ┌──────────────────────────────────────────┐
 │ lh-vendor         │  activation request │ leaseholdd (Linux, systemd)              │
-│  vendor.key ──────┼──◄── (signed by ────┤  instance.key  (generated on first start)│
-│  (Ed25519)        │       instance key) │  host fingerprint (hashed)               │
+│  vendor.key ──────┼──◄── (signed by ────┤  instance key (sealed to host + vendor)  │
+│  (Ed25519)        │       instance key) │  session key (memory only, 24 h)         │
 │                   │                     │  SQLite: licenses, leases, event chain   │
 │  signs license ───┼──► license file ───►│  verifies license, enforces counts       │
 │  binding:         │                     └──────▲───────────────────────▲───────────┘
-│   instance_key    │                  TLS (pinned│to instance key)      │ unix socket
+│   instance_key    │                  TLS (pinned│via session cert)     │ unix socket
 │   host fingerprint│                  lease tokens (signed)             │
 └───────────────────┘                     ┌──────┴─────────┐        ┌────┴────┐
                                           │ Vendor app     │        │ lhctl   │
@@ -50,7 +54,9 @@ The chain of trust, from the vendor's point of view:
 1. **Vendor key → license.** The vendor's Ed25519 key signs the license.
 2. **License → server instance.** The license names exactly one `instance_key` and the
    hashed hardware fingerprint of the server that generated it.
-3. **Server instance → lease.** `leaseholdd` signs every lease token with that instance key.
+3. **Server instance → session → lease.** Once a day the instance key signs a 24 h session
+   certificate for an in-memory session key, and the session key signs every lease token
+   ([instance-key.md](instance-key.md) §5).
 4. **The app checks the whole chain** using only the vendor public key compiled into it.
    It doesn't need to contact the vendor.
 
@@ -88,8 +94,9 @@ What it costs the vendor:
 - **Backup is critical.** A lost customer key means that customer needs a new app build
   before they can receive new licenses. Key rotation, planned for v1.0, eases this.
 
-`leaseholdd` needs nothing special: each site pins whichever vendor key its licenses
-use. A single vendor key and per-customer keys can coexist in one vendor's business.
+With vendor-built daemons (ADR-0008), the customer's `leaseholdd` build also has that
+customer's public key baked in, so it accepts no other key, and there's no pinning step.
+A single vendor key and per-customer keys can coexist in one vendor's business.
 
 ## 3. Server host fingerprint
 
@@ -176,32 +183,32 @@ license. It logs which component kinds matched (never their values) and exposes
 
 ```
  Customer admin                                       Vendor
- 1. install leaseholdd package; service starts
-    → generates /var/lib/leasehold/instance.key
- 2. lhctl activation-request --vendor acme \
-       > acme-request.lhreq                    ──►   3. lh-vendor issue --key acme.key \
+ 1. install the vendor's leaseholdd package; service starts
+    → generates the instance key, seals it to this host
+      (/var/lib/leasehold/acme/instance.sealed)
+ 2. lhctl activation-request \
+       > acme-request.lhreq                    ──►   3. lh-vendor issue --customer cust-1234 \
                                                           --spec order-1234.yaml \
                                                           --request acme-request.lhreq \
                                                           --out acme.lic
- 5. lhctl install acme.lic --vendor-key acme.pub ◄──  4. send acme.lic + acme.pub
-    → server verifies, pins vendor key,
-      seats available immediately
+ 5. lhctl install acme.lic                     ◄──  4. send acme.lic
+    → server verifies against its baked-in
+      vendor key; seats available immediately
 ```
 
-**Activation request** (`.lhreq`): JSON containing the instance public key, the hashed
-fingerprint for that vendor, and platform facts (arch, kernel, virtualization, container).
+**Activation request** (`.lhreq`): JSON containing the instance public key (with its
+algorithm), the hashed fingerprint for that vendor, and platform facts (arch, kernel, virtualization, container).
 It's **signed by the instance key**, which proves possession, so nobody can request a
 license for an instance key they don't hold. `lh-vendor issue` verifies the request
 signature, applies the policy defaults, and warns the vendor about weak bindings or
 virtualized servers.
 
-**Vendor key pinning on the server.** The server needs the vendor's public key to check
-licenses. On the first install for a vendor, the admin supplies `acme.pub`; `lhctl`
-prints its fingerprint so the admin can compare it with what the vendor published. The
-key is then pinned, and later licenses for `acme` must verify against a pinned key.
-Server-side verification catches corrupted or hand-edited license files. The *real*
-enforcement of the chain happens in the app's SDK (§7), which has the vendor key compiled
-in, so a wrong key pinned on the server only means the apps reject that server.
+**Vendor key trust on the server.** A **vendor build** has the vendor's public key(s)
+compiled in (ADR-0008) and accepts licenses only from them. There's nothing to configure.
+The **open-source reference build** has no baked-in key: on the first install the admin
+supplies `--vendor-key acme.pub`, `lhctl` prints its fingerprint for comparison with what
+the vendor published, and the key is pinned. Either way the *real* enforcement of the
+chain happens in the app's SDK (§7), which has the vendor key compiled in.
 
 **Adding seats later:** the vendor issues another license bound to the same instance.
 Counts for the same vendor/product/feature **add up** across installed licenses.
@@ -225,13 +232,13 @@ exchange prefers the hybrid post-quantum **X25519MLKEM768** group and falls back
 This protects recorded traffic against future quantum decryption ("harvest now, decrypt
 later"). There is no 0-RTT early data, so there's no replay risk.
 
-Default port: TCP **7470**, configurable.
+Default port: set per vendor build (`DEFAULT_PORT`); the reference build uses TCP **7470** (D9). Always configurable.
 
 ### 5.2 Calls
 
 | RPC | Request | Response |
 |-----|---------|----------|
-| `GetServerInfo` | — | installed licenses (signed files), instance key, server time, chain head |
+| `GetServerInfo` | — | installed licenses (signed files), current and previous session certificates, server time, chain head |
 | `Checkout` | vendor, product, feature, version, count, client nonce, client info (user, host, pid, app version), the most recent lease token received from this instance (§8.2) | `LeaseToken` or a typed denial (`NO_SUCH_FEATURE`, `ALL_SEATS_IN_USE`, `VERSION_NOT_COVERED`, `EXPIRED`, `HOST_MISMATCH`, …) |
 | `Heartbeat` | lease ID, client nonce | renewed `LeaseToken` |
 | `Checkin` | lease ID | — |
@@ -240,14 +247,15 @@ Client info is sent **in clear to the customer's own server**, because admins ne
 who holds a seat. It never leaves the site.
 
 ### 5.3 Lease token
-Canonical JSON (JCS) signed with the instance key, with domain prefix
-`"leasehold-lease-v1" 0x00`:
+Canonical JSON (JCS) signed with the **session key** ([instance-key.md](instance-key.md) §5),
+with domain prefix `"leasehold-lease-v1" 0x00`. The token names its `session_key_id`, so
+the client knows which session certificate verifies it:
 
 ```json
 { "lease_id": "01JG…", "license_id": "01JF…", "vendor": "acme", "product": "solver",
   "feature": "solver-pro", "count": 1, "attributes": { "max_cores": "64" },
   "client_nonce": "r4nd…", "issued_at": "…Z", "expires_at": "…Z",
-  "chain": { "seq": 18342, "head": "b64url…" } }
+  "session_key_id": "…", "chain": { "seq": 18342, "head": "b64url…" } }
 ```
 
 ### 5.4 Timing and failure behavior
@@ -279,8 +287,8 @@ reports. This way `host` and `user_host` grouping can't be abused from other mac
 ## 6. License verification on the server
 
 On install and at startup, for each license:
-1. Check the signature against the pinned vendor key (spec §7).
-2. `binding.type == "server"`, and `binding.instance_key` equals our instance key.
+1. Check the signature against the vendor key: baked in (vendor build) or pinned (reference build) (spec §7).
+2. `binding.type == "server"`, `binding.instance_key` equals our instance key, and the license's `vendor` is this daemon's vendor.
 3. Host fingerprint score ≥ policy (§3.5). If `allow_virtual: false` and we detect a VM, refuse.
 4. Time window, using the clock guard (§9).
 
@@ -292,33 +300,38 @@ visible in `lhctl licenses`. The server re-checks hourly and immediately after `
 The SDK trusts **only** the vendor public key compiled into the app:
 
 1. Connect with TLS 1.3. The server presents a self-signed certificate for its **TLS
-   key**, an ECDSA P-256 key generated on first start, separate from the Ed25519 instance
-   key. The SDK records the peer's public key; it doesn't use a CA trust store.
+   key**, an ECDSA P-256 key generated in memory with each session, separate from the
+   instance key. The SDK records the peer's public key; it doesn't use a CA trust store.
 2. Call `GetServerInfo`. This sends no user or host data. The response carries the
-   installed licenses and a **TLS key endorsement**:
-   `Ed25519.Sign(instance_key, "leasehold-tls-v1" 0x00 ‖ SHA-256(TLS SPKI))`.
+   installed licenses and the current **session certificate**
+   ([instance-key.md](instance-key.md) §5), which is signed by the instance key and names
+   the session key and the TLS key's SPKI hash.
 3. Verify a license with the embedded vendor key. The license names `instance_key`.
-4. Verify the endorsement with that `instance_key`, and require the endorsed SPKI hash to
-   equal the TLS peer key from step 1. If any check fails, disconnect **before** sending
-   `Checkout` or any client information. This gives MITM protection with zero
-   configuration, no CA, and no certificate expiry. (A corporate-CA listener for a future
-   web UI would be separate; SDK traffic always stays pinned.)
+4. Verify the session certificate with that `instance_key`, check that it's within its
+   validity window, and require its `tls_spki_sha256` to equal the TLS peer key from
+   step 1. If any check fails, disconnect **before** sending `Checkout` or any client
+   information. This gives MITM protection with zero configuration, no CA, and no
+   long-lived certificate to expire. (A corporate-CA listener for a future web UI would be
+   separate; SDK traffic always stays pinned.)
 
    *Why a separate P-256 TLS key:* Ed25519 certificates are valid in TLS 1.3, but some TLS
    stacks that future client libraries may use don't accept them, notably Windows SChannel
    (used by .NET on Windows) and some Java and embedded stacks. P-256 works everywhere.
-   The endorsement keeps it chained to the vendor-certified instance key, and the TLS key
-   can be rotated by re-endorsing it without reactivating the license.
-4. On each token, verify the instance-key signature, that `client_nonce` is ours, that
-   `vendor/product/feature` match the request, and that `expires_at` is in the future.
-5. Cache the verified license and the latest signed lease token (§8.2) in
+   The session certificate keeps it chained to the vendor-certified instance key, and the
+   TLS key rotates with each session without reactivating the license.
+5. On each token, verify the session-key signature (via `session_key_id`), that
+   `client_nonce` is ours, that `vendor/product/feature` match the request, and that
+   `expires_at` is in the future.
+6. Cache the verified license and the latest signed lease token (§8.2) in
    `$XDG_STATE_HOME/leasehold/<vendor>/`.
 
 **Server discovery:**
 1. `Config.Servers` set in code
-2. `$LEASEHOLD_SERVER` (comma-separated `host:port` list)
-3. `/etc/leasehold/client.conf`
-4. DNS SRV `_leasehold._tcp.<search domain>`
+2. `$LEASEHOLD_<VENDOR>_SERVER`, then `$LEASEHOLD_SERVER` (comma-separated `host:port` lists)
+3. `/etc/leasehold/<vendor>/client.conf`
+4. DNS SRV `_leasehold-<vendor>._tcp.<search domain>`
+
+Because each vendor runs its own daemon (ADR-0008), discovery is per vendor.
 
 With several servers listed, the SDK tries them in order.
 
@@ -333,10 +346,13 @@ three layers of defense against them.
 ### 8.1 A different machine with the same license → **prevented**
 - The license names the instance key. A fresh `leaseholdd` generates a different key, so
   the license is inactive there (§6 step 2).
-- Copying the data directory, private key included, fails the host fingerprint (§3.5):
-  a score of 4 against a minimum of 9.
-- A homemade or modified server without the instance private key can't sign tokens that
-  apps accept (§7).
+- Copying the data directory copies only the **sealed** instance key. It can't be unsealed
+  on other hardware, because the threshold sealing enforces the same policy as §3.5
+  cryptographically ([instance-key.md](instance-key.md) §4). The genuine daemon also
+  refuses on the fingerprint check (a score of 4 against a minimum of 9).
+- A homemade or modified server without the instance private key can't sign session
+  certificates or tokens that apps accept (§7). The stock open-source build can't unseal
+  a vendor build's key, because it lacks the vendor's sealing secret.
 
 ### 8.2 A cloned VM or a restored snapshot → **detected** by fork detection
 A clone has an identical fingerprint *and* instance key, so §8.1 can't stop it. Instead,
@@ -349,7 +365,7 @@ we make clones **visible**:
   received from each instance key and presents it with every `Checkout`. Only the signed
   token counts as evidence. A bare `(seq, head)` pair would let any user fake a fork
   with made-up numbers and trigger the `on_fork` reaction, which with `deny` amounts to a
-  denial of service. Because the token is signed by the instance key, only a genuine
+  denial of service. Because the token is signed by a session key that the instance key certified, only a genuine
   server could have produced it.
 - **The server checks it against its own history:**
   - A `seq` that it recorded with a **different head** means a **fork**. Two copies of this
@@ -376,22 +392,26 @@ No offline mechanism can prevent a bit-for-bit VM clone on an isolated network. 
 who need certainty can:
 - set `allow_virtual: false` (bare-metal servers only), or
 - use `on_fork: deny`, or
-- wait for TPM-bound instance keys (post-1.0), where a **physical** TPM can't be cloned.
+- wait for TPM-resident instance keys ([instance-key.md](instance-key.md) §6), where a
+  **physical** TPM can't be cloned.
 
 Phase 2's hash-chained, signed usage reports add **after-the-fact evidence**: two diverging
 report histories under one instance key prove cloning at true-up time.
 
-### 8.4 A modified `leaseholdd` → **out of scope; stated plainly**
-`leaseholdd` is open source and runs on hardware the customer controls. A customer can
-rebuild it to ignore seat counts while still signing with the genuine instance key, and
-apps can't tell, because only the server knows how many seats are out. Any on-prem license
-manager has the same weakness; proprietary ones only make it harder with obfuscation.
+### 8.4 A modified `leaseholdd` → **mitigated by vendor builds** (D7, ADR-0008)
+The seat count is enforced by code running on customer hardware, so the question is what
+it takes to run *different* code with the genuine identity:
 
-Our position, consistent with the threat model: rebuilding the server to defeat counting
-is deliberate fraud, not casual over-use, and it's a contractual and legal matter. Vendors
-who want more friction may ship **their own build** of `leaseholdd` with their vendor key
-compiled in and their own obfuscation or code signing. Apache-2.0 allows this, and we
-should keep it easy with a build-time vendor-key option (later phase).
+- **Rebuilding from the open-source code no longer works.** The instance key is sealed
+  with the vendor's build-time secret, so a stock or modified open-source build can't
+  unseal it, even on the genuine machine.
+- **What remains is reverse engineering the vendor's binary:** recover the sealing
+  secret and unseal logic, or patch the binary in place, or dump the in-memory session
+  key every 24 h. Vendors raise this bar further with obfuscation and anti-tamper in
+  their builds.
+- That residual risk is the same one every proprietary on-prem license manager accepts.
+  Beyond that point it's a contractual and legal matter. See
+  [instance-key.md](instance-key.md) §7 for the full comparison, including TPM.
 
 ## 9. Clock-rollback protection (server)
 
@@ -407,25 +427,30 @@ should keep it easy with a build-time vendor-key option (later phase).
 ## 10. Operations
 
 ### 10.1 Packaging and service
-- deb and rpm packages (goreleaser nfpm) plus tar.gz. The packages create the system user
-  `leasehold` via `sysusers.d`.
-- systemd unit with these settings:
-  - `User=leasehold`
+- deb and rpm packages (goreleaser nfpm) plus tar.gz, built **by the vendor** with
+  `make vendor-build` (ADR-0008). The packages create the system user
+  `leasehold-<vendor>` via `sysusers.d`. One vendor per daemon, so several vendors'
+  daemons install side by side.
+- systemd unit `leaseholdd@<vendor>.service` (or the vendor's own name) with these
+  settings:
+  - `User=leasehold-<vendor>`
+  - `LimitCORE=0` (no core dumps containing key material)
   - `AmbientCapabilities=CAP_DAC_READ_SEARCH` and `CapabilityBoundingSet=CAP_DAC_READ_SEARCH`
   - `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`
-  - `StateDirectory=leasehold`, `ConfigurationDirectory=leasehold`, `RuntimeDirectory=leasehold`
+  - `StateDirectory=leasehold/<vendor>`, `ConfigurationDirectory=leasehold/<vendor>`, `RuntimeDirectory=leasehold/<vendor>`
   - `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`
 - **Paths:**
-  - `/etc/leasehold/leaseholdd.yaml` (config)
-  - `/var/lib/leasehold/` (`instance.key` at mode 0600, `leasehold.db`)
-  - `/run/leasehold/admin.sock`
+  - `/etc/leasehold/<vendor>/leaseholdd.yaml` (config)
+  - `/var/lib/leasehold/<vendor>/` (`instance.sealed`, `leasehold.db`)
+  - `/run/leasehold/<vendor>/admin.sock`
 - **Containers:** `leaseholdd` inside Docker/Kubernetes is not supported in v0.1, because
   container fingerprints are meaningless (D4). Run it on a VM or bare metal.
 
 ### 10.2 Administration (`lhctl`)
-`lhctl` talks to the server over the **unix socket** `/run/leasehold/admin.sock`. Access is
-controlled by file permissions: group `leasehold-admin`. There's no network admin API in
-v0.1.
+`lhctl` talks to the server over the **unix socket** `/run/leasehold/<vendor>/admin.sock`,
+choosing the vendor with `--vendor`, or automatically when only one daemon is installed.
+Access is controlled by file permissions: group `leasehold-admin`. There's no network
+admin API in v0.1.
 
 | Command | Purpose |
 |---------|---------|
@@ -433,8 +458,8 @@ v0.1.
 | `lhctl licenses` | installed licenses, active/inactive + reason, features, counts, expiry |
 | `lhctl leases [--feature f]` | who holds what (user, host, since, expires) |
 | `lhctl revoke <lease-id>` | free a seat now. The client loses it at its next heartbeat. |
-| `lhctl activation-request --vendor v` | produce `.lhreq` |
-| `lhctl install <file.lic> [--vendor-key k.pub]` | install, verify, and pin |
+| `lhctl activation-request` | produce `.lhreq` |
+| `lhctl install <file.lic> [--vendor-key k.pub]` | install and verify (`--vendor-key` only for the reference build, which pins it) |
 | `lhctl hostid [--check]` | show collected component *kinds* and the match score per license |
 | `lhctl integrity [ack --reason "…"]` | show fork/rollback events; record an admin acknowledgment in the chain (D5) |
 
@@ -458,11 +483,14 @@ pkg/license/                license model, parse, sign, verify
 pkg/hostid/                 server fingerprint: collect, normalize, hash, match
   internal/sysfs/           DMI, device-tree, boot-disk resolution, ethtool, udev db
   internal/virt/            VM/container detection
-pkg/lease/                  lease token format, sign/verify, chain types
+pkg/lease/                  lease token + session certificate formats, sign/verify, chain types
+pkg/instancekey/            KeyStore interface, SealedStore (threshold sealing), session keys,
+                            memory hygiene (mlock, wipe, PR_SET_DUMPABLE)
+internal/vendorbuild/       code generation for vendor builds (baked keys, sealing secret)
 pkg/client/                 Go SDK
 internal/server/            config, store (SQLite, modernc.org/sqlite), activation,
                             lease engine, chain/fork detection, beacon, clockguard, API
-cmd/leaseholdd, cmd/lhctl, cmd/lh-vendor
+cmd/leaseholdd, cmd/lhctl, cmd/lh-vendor   (lh-vendor gains `build-secret`)
 examples/floating/          sample vendor app
 ```
 
@@ -526,10 +554,14 @@ All tests run in the dev container (`make test`).
 | 4 | `lh-vendor` keygen / issue (from `.lhreq`) / inspect / verify | 3 d |
 | 5 | `proto/` + buf/connect codegen in dev image | 2 d |
 | 6 | Server skeleton: config, SQLite store + migrations, admin socket | 3 d |
-| 7 | Activation: instance key, `.lhreq`, install, vendor-key pinning | 2 d |
+| 7 | Activation: `.lhreq`, install, baked-in vendor keys / reference-build pinning | 2 d |
+| 7a | `pkg/instancekey`: KeyStore interface, threshold sealing (Shamir + AES-GCM), vectors | 4 d |
+| 7b | Session certificates + rotation; SDK chain update | 2 d |
+| 7c | Memory hygiene (mlock, wipe, non-dumpable) | 1 d |
+| 7d | `make vendor-build`, `lh-vendor build-secret`, codegen, per-vendor namespacing (paths, units, discovery) | 3 d |
 | 8 | Lease engine: checkout/heartbeat/checkin, expiry, dup groups, restart persistence | 4 d |
 | 9 | `pkg/lease` tokens + event chain + fork/rollback detection + LAN beacon | 4 d |
-| 10 | TLS with instance-key certificate + SDK pinning | 2 d |
+| 10 | TLS with session-certified key + SDK pinning | 2 d |
 | 11 | Clock guard | 2 d |
 | 12 | Go SDK: discovery, checkout, heartbeat loop, Lost(), typed errors, state cache | 4 d |
 | 13 | `lhctl` commands | 3 d |
@@ -537,9 +569,9 @@ All tests run in the dev container (`make test`).
 | 15 | systemd unit, sysusers, deb/rpm, release config | 2 d |
 | 16 | E2E compose suite + load test | 3 d |
 | 17 | Docs: admin install guide, vendor integration guide | 2 d |
-| | **Total** | **~50 d (≈10 weeks at 1 FTE)** |
+| | **Total** | **~60 d (≈12 weeks at 1 FTE)** |
 
-**Order:** 1 → 2 → (3 ∥ 5) → 4 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14/15 → 16 → 17.
+**Order:** 1 → 2 → (3 ∥ 5) → 4 → 6 → 7 → 7a → 7b → 7c → 8 → 9 → 10 → 11 → 12 → 13 → 7d → 14/15 → 16 → 17.
 
 **Milestones:**
 - **M1** (end of task 4): sign and inspect licenses.
@@ -552,6 +584,7 @@ All tests run in the dev container (`make test`).
 - A seat is freed within the TTL after `kill -9`.
 - A copied license is inactive on another host.
 - A cloned server is detected in the E2E scenario.
+- A vendor build's sealed key can't be opened by the reference build or on a different fixture host.
 
 
 ## 14. Decisions (all decided 2026-12-29)
@@ -567,10 +600,13 @@ what changes if you choose otherwise. Summary:
 | D4 | `leaseholdd` in containers/Kubernetes | ✅ **Decided 2026-12-29:** not in v0.1 |
 | D5 | Reaction to fork/rollback | ✅ **Decided 2026-12-29:** `warn` by default; `deny` per license |
 | D6 | Servers running in VMs | ✅ **Decided 2026-12-29:** allowed, and recorded in the license |
-| D7 | Modified-server risk | ✅ **Decided 2026-12-29:** accept and document |
+| D7 | Modified-server risk | ✅ **Revised 2026-12-29:** mitigated by vendor builds + sealed instance key (ADR-0008) |
 | D8 | Fingerprint threshold | ✅ **Decided 2026-12-29:** 60% of bound weight + one strong match |
-| D9 | Default port | ✅ **Decided 2026-12-29:** 7470 (IANA check before v0.1) |
+| D9 | Default port | ✅ **Decided 2026-12-29:** 7470 for the reference build (IANA check before v0.1); vendor builds set their own |
 | D10 | Storing per-customer vendor keys | ✅ **Decided 2026-12-29:** independent key per customer, encrypted keystore |
+| K1 | Instance key protection at rest | ⏳ Proposed: threshold host sealing + vendor secret ([instance-key.md](instance-key.md) §8) |
+| K2 | In-memory session keys | ⏳ Proposed: 24 h session certificates |
+| K3 | Instance key algorithm | ⏳ Proposed: algorithm-agile field (Ed25519 now, P-256 for TPM) |
 
 ---
 
@@ -606,12 +642,12 @@ Phase 1 and to every future SDK.
 
 ### D2: TLS trust model
 
-> **Decided 2026-12-29: Option A, TLS 1.3 only.** The TLS key is ECDSA P-256, endorsed by the Ed25519 instance key (§7), for compatibility with every client stack. Key exchange prefers hybrid post-quantum X25519MLKEM768. See [ADR-0006](../adr/0006-protocol-and-transport-security.md).
+> **Decided 2026-12-29: Option A, TLS 1.3 only.** The TLS key is ECDSA P-256, for compatibility with every client stack. It's certified through the session certificate, which the instance key signs (§7, [instance-key.md](instance-key.md) §5). Key exchange prefers hybrid post-quantum X25519MLKEM768. See [ADR-0006](../adr/0006-protocol-and-transport-security.md).
 
 **Question.** How does a client know it's talking to the real licensed server, and how is
 the connection encrypted?
 
-**Why it matters.** Lease tokens are already signed by the instance key, so an attacker
+**Why it matters.** Lease tokens are already signed (via the instance key's session certificate), so an attacker
 on the network **can't forge seats** whatever TLS does. TLS protects two things: the
 **privacy** of what clients send (usernames, hostnames) and **reliability**, meaning a
 man-in-the-middle can't silently drop or delay traffic undetected. The bigger operational
@@ -781,7 +817,7 @@ Phase 3 cloud work pulled forward.
 
 ### D7: The modified-server risk (§8.4)
 
-> **Decided 2026-12-29: Option A.** Accepted and documented in the threat model (A9); vendor-built daemon tooling is planned for Phase 2.
+> **Revised 2026-12-29 (ADR-0008):** vendors build their own daemons with keys baked in, and the instance key is sealed with a vendor secret, so the open-source build can't use it. Option A's "vendor-built daemons" moved into Phase 1 and became the primary model. Residual risk: reverse engineering the vendor binary. See §8.4 and [instance-key.md](instance-key.md) §7.
 
 **Question.** What do we do about customers rebuilding `leaseholdd` to ignore seat
 counts?

@@ -72,12 +72,14 @@ docs/             plan, features, ADRs, specs
 - [x] Threat model (`docs/threat-model.md`)
 - [x] Phase 1 detailed design for review (`docs/design/phase1-server.md`)
 
-### Phase 1: v0.1 "Single server, floating seats" (≈10 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
+### Phase 1: v0.1 "Single server, floating seats" (≈12 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
 - [ ] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
 - [ ] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching
 - [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests; per-customer keystore (ADR-0007)
-- [ ] `leaseholdd`: SQLite store, activation, vendor-key pinning, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
-- [ ] Lease tokens signed by the instance key; TLS pinned to the instance key
+- [ ] `leaseholdd`: SQLite store, activation, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
+- [ ] Vendor builds (ADR-0008): `make vendor-build`, `lh-vendor build-secret`, baked-in vendor keys, one vendor per daemon with per-vendor paths, units, and discovery
+- [ ] Instance key protection ([design/instance-key.md](design/instance-key.md)): `KeyStore`, threshold host sealing with the vendor secret, 24 h in-memory session keys, memory hygiene
+- [ ] Lease tokens signed by the session key; TLS pinned via the session certificate
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection
 - [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors
@@ -90,7 +92,6 @@ docs/             plan, features, ADRs, specs
 - [ ] Borrowing, grace/overdraft, named-user reservations, policy file
 - [ ] Hash-chained audit log, usage report export (plain + vendor-signed); fork evidence in reports
 - [ ] Read-only web dashboard (embedded in the binary)
-- [ ] Build-time vendor key option for vendor-built daemons
 
 ### Phase 3: v0.3 "Bindings & cloud" (6 weeks)
 - [ ] C SDK with a stable ABI (`libleasehold.so`), using HTTP+JSON
@@ -107,7 +108,8 @@ docs/             plan, features, ADRs, specs
 - [ ] Docs site (install, vendor integration guide, admin guide)
 
 ### Later
-- [ ] TPM-bound instance keys (prevents VM-clone attacks on physical hardware)
+- [ ] TPM-resident instance keys (`TPMStore`; prevents copying and VM cloning on physical hardware)
+- [ ] Research: confidential-computing attestation (SEV-SNP/TDX) so apps can verify they're talking to a genuine vendor daemon
 - [ ] Post-quantum license signatures (ML-DSA) via the `alg` field (ADR-0006)
 
 Timelines assume about one full-time-equivalent contributor. They are estimates, not commitments.

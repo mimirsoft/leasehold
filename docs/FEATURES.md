@@ -46,7 +46,8 @@ compliance easy.
 | Embedded storage (SQLite), so no external DB is needed | MVP |
 | Lease-based checkout: seats expire unless the client sends heartbeats, so crashed clients free their seats automatically | MVP |
 | gRPC API plus REST/JSON gateway, TLS by default (self-signed generated on first run) | MVP |
-| Multiple license files / multiple vendors on one server; seat counts add up across licenses | MVP |
+| Multiple license files per server; seat counts add up across licenses. **One vendor per daemon**: customers with several vendors run several daemons ([ADR-0008](adr/0008-vendor-built-daemons.md)) | MVP |
+| **Vendor builds**: `make vendor-build` bakes in vendor keys and a sealing secret, with vendor-chosen binary name and port | MVP |
 | High availability: 3-node quorum (Raft), so seat counts survive the loss of one node | v1.0 |
 | Simple active/passive failover (an alternative to quorum for small sites) | v1.0 |
 | Seat reservations & exclusions per user/group/host (customer-side policy file) | v1.0 |
@@ -69,6 +70,8 @@ compliance easy.
 |---------|------|
 | Ed25519-signed license files; vendor public key embedded in the app/SDK | MVP |
 | Server-signed lease tokens, so clients reject forged "you have a seat" responses | MVP |
+| Instance key sealed to host hardware + vendor secret (threshold sealing); lease signing by 24 h in-memory session keys ([instance-key design](design/instance-key.md)) | MVP |
+| TPM-resident instance keys | Later |
 | Clock-rollback detection (monotonic high-water mark persisted and signed) | MVP |
 | Tamper-evident hash-chained audit log | v1.0 |
 | Key rotation (multiple trusted vendor keys, with expiry) | v1.0 |

@@ -1,0 +1,281 @@
+# Design: The Instance Key and Its Protection
+
+- **Status:** Draft for review (decisions K1–K3 in §8)
+- **Date:** 2026-12-29
+- **Part of:** [Phase 1 design](phase1-server.md), [ADR-0008](../adr/0008-vendor-built-daemons.md)
+
+## 1. What the instance key is
+
+Every `leaseholdd` installation has one **instance key**, an asymmetric keypair that is
+the cryptographic identity of *that licensed server*.
+
+| Half | Where it lives | Who sees it |
+|------|----------------|-------------|
+| **Public** | In the activation request, then **in the license** (`binding.instance_key`), signed by the vendor | Everyone: vendor, customer admin, every client app |
+| **Private** | On the customer's server, and nowhere else | Only `leaseholdd`, if this design works |
+
+### 1.1 What it signs
+
+| Signature | Purpose |
+|-----------|---------|
+| **Activation request** | Proof of possession: the server that asks for a license really holds the key. |
+| **Session certificate** (§5) | Delegates day-to-day signing to a short-lived in-memory key, and endorses the TLS key. |
+| *(via the session key)* **Lease tokens** | "Seat granted," which the client app verifies. |
+| *(via the session key)* **Event-chain positions** | Evidence for fork and rollback detection. |
+| *(Phase 2)* **Usage reports** | Evidence for vendor true-up. |
+
+### 1.2 Why it matters
+The client app trusts this chain:
+
+```
+vendor key (baked into app) → license → instance key → session cert → lease token
+```
+
+**Whoever holds the instance private key can mint seats that apps accept.** The
+`leaseholdd` code enforces seat counts, host binding, and expiry only as long as the key
+can't be used by any *other* code. So protecting this key is the same thing as protecting
+the license. Every question below is about making it as hard as possible for anything
+except the genuine daemon, on the genuine machine, to use the key.
+
+### 1.3 Its lifecycle constraint
+The license names the public key, and the vendor signs it once, offline. The key must
+therefore **stay the same across restarts, upgrades, and reboots**. If it changed, every
+license would become invalid and the customer would have to reactivate with the vendor,
+possibly by mailing a file out of an air-gapped site. That constraint rules out some
+otherwise attractive designs (§3).
+
+## 2. Can the instance key be baked into the `leaseholdd` binary?
+
+**It can, and it's a bad idea.** With per-customer builds (ADR-0007), the vendor could
+generate the instance keypair at build time, compile the private key into that
+customer's `leaseholdd`, and put the public key in the license directly. Here's why we
+don't:
+
+| Problem | Why |
+|---------|-----|
+| **Every copy of the binary is a working license server** | The key travels with the file. Copy the binary to any machine, add the license file, and a patched build skips the host check and serves seats. A leaked binary leaks a usable identity. |
+| **The vendor holds every customer's private key** | A breach of the vendor's build system compromises every site at once. Today the vendor never sees instance private keys. |
+| **It isn't harder to extract** | A key in a binary is bytes in a file. `strings` won't find it once it's obfuscated, but a reverse engineer will. That's the same effort as extracting a wrapping secret (§4), with none of the benefits below. |
+| **The key can't be bound to hardware** | A key that already exists at build time can't be generated inside a TPM later (§6) or sealed to the host. |
+| **Rotation means a rebuild** | Changing the key means shipping a new binary to the customer. |
+| **Release artifacts become secrets** | Each customer binary must be distributed like a private key. |
+
+**What we bake in instead** (§4, ADR-0008):
+- the customer's **vendor public key(s)**, so there's no pinning step and the daemon accepts no other vendor
+- a **vendor sealing secret** used to protect the key *at rest*
+- the vendor ID, default port, and paths
+
+The instance key itself is still **generated on the customer's server**, so it's unique to
+that machine and never exists anywhere else.
+
+## 3. Can `leaseholdd` hold the key only in memory?
+
+**Not literally.** If the key existed only in RAM, every restart would produce a new key,
+and the license, which names the old key, would stop working (§1.3). Reactivating with
+the vendor after every reboot is unworkable, especially for air-gapped sites.
+
+**We can get almost all of the benefit with two layers:**
+
+1. **At rest, the key is never stored in usable form.** It's sealed to the host's
+   hardware and a vendor secret (§4). The bytes on disk are useless on another machine,
+   and useless without the vendor's binary.
+2. **At runtime, the long-term key is in memory only for milliseconds.** At startup
+   `leaseholdd` unseals it, signs a **session certificate** for a fresh in-memory
+   **session key**, and wipes the long-term key. All day-to-day signing (leases, chain
+   positions) uses the session key, which **is never written anywhere** and dies with the
+   process (§5).
+
+So the private key that actually signs leases *is* memory-only. The long-term identity
+behind it exists at rest only in sealed form, and in memory only during a brief unseal
+once a day.
+
+## 4. Layer 1: sealing the key at rest
+
+### 4.1 The `KeyStore` interface (Phase 1)
+
+```go
+// Package instancekey; selected at build time (ADR-0008).
+type KeyStore interface {
+    // Create generates a new instance key, seals it to this host, and persists it.
+    Create(ctx context.Context, host hostid.Raw) (PublicKey, error)
+    // Open unseals the key for a short signing window. The caller must Close it,
+    // which wipes the key material.
+    Open(ctx context.Context, host hostid.Raw) (Signer, error)
+}
+
+type Signer interface {
+    crypto.Signer
+    Close() error // wipe
+}
+```
+
+`Signer` is an interface rather than raw key bytes so that a future TPM store (§6) can
+sign without the key ever entering process memory.
+
+| Implementation | Build | Protection |
+|----------------|-------|------------|
+| `PlainFileStore` | Tests only | None (0600 file). Refuses to run outside test builds. |
+| **`SealedStore`** | Open-source reference build *and* vendor builds | Host-sealed (§4.2). In the open-source build the sealing secret is a **public constant**, so it gives host binding but no secrecy. That's fine for evaluation, not for enforcement. |
+| `SealedStore` + vendor secret | **Vendor builds (production)** | Host binding **and** secrecy. Unsealing needs the vendor's binary. |
+| `TPMStore` | Later | Key generated in and never leaves the TPM (§6). |
+
+### 4.2 Threshold host sealing
+
+Goal: the key can be unsealed **only on the activated machine**, with the **same tolerance
+as the license policy** (D8: 60% of weight plus one strong component), and **only by code
+that knows the vendor secret**.
+
+**Sealing** happens at activation:
+1. Generate a random 32-byte seed `S`. The instance key is derived from it.
+2. Split it: `S = S_t ⊕ S_s`.
+3. **`S_t`, the threshold part:** split with Shamir secret sharing into `n` shares with
+   threshold `k`.
+   - `n` is the total bound weight; each component gets as many shares as its weight
+     (SMBIOS UUID 4, serial 3, disk 3, machine-id 2, volume 1, MAC 1, at most 2 MACs).
+   - `k = min_score`.
+4. **`S_s`, the strong part:** encrypt it separately under **each** strong component, so
+   any one strong match recovers it. This enforces `require_strong`.
+5. Each component's shares are encrypted with AES-256-GCM under
+   `K_i = HKDF(vendor_secret, salt=instance_salt, info="lh-seal-v1" ‖ kind ‖ raw_value)`.
+   The key comes from the **raw** value (for example the actual serial), not the hash that
+   appears in the license.
+6. Store the sealed blob: kinds, ciphertexts, salt, and parameters. **No raw values, no
+   hashes usable for unsealing.**
+
+**Unsealing** (at startup and at each session renewal):
+1. Collect the current raw components and derive each `K_i`.
+2. AES-GCM authentication tells us exactly which shares decrypt. Only matching components
+   decrypt their shares.
+3. With at least `k` shares and at least one strong component, recover `S_t` and `S_s`,
+   combine them into `S`, and derive the key. Otherwise unsealing fails, and the daemon
+   reports *which kinds* matched.
+
+**What this achieves:**
+- The D8 policy is enforced **cryptographically**, not just by an `if` statement that a
+  patched daemon could skip. On another machine the key can't be reconstructed at all,
+  unless the attacker supplies the *original* machine's raw serials **and** the vendor
+  secret.
+- Copying `/var/lib/leasehold/<vendor>/` to another server copies nothing usable.
+- The stock open-source build can't open a vendor build's sealed key, because it doesn't
+  have the vendor secret.
+
+**No "healing."** The seal stays bound to the activation-time components, exactly like the
+license. If a successful unseal re-sealed with the current components, a machine could be
+replaced one part at a time and keep its identity forever. After a hardware change the
+customer reactivates, and that re-seals.
+
+### 4.3 The vendor sealing secret
+- Generated per vendor, or per customer build, by `lh-vendor build-secret` and injected
+  at build time as a generated Go source file (ADR-0008).
+- It's the **only** secret in the vendor's daemon binary. Its protection is code
+  obfuscation. Vendors may build with an obfuscator such as `garble`, plus their own
+  anti-tamper measures. Without hardware support (§6), recovering it is possible, but
+  only by reverse engineering.
+
+## 5. Layer 2: in-memory session keys
+
+### 5.1 How it works
+At startup, and every 20 hours:
+1. `KeyStore.Open()` unseals the instance key, which is now in memory.
+2. Generate a fresh Ed25519 **session key** in memory with `crypto/rand`, plus the
+   ECDSA P-256 **TLS key** (D2).
+3. The instance key signs a **session certificate**:
+
+   ```json
+   { "instance_key_id": "…", "session_key": "base64 Ed25519", "tls_spki_sha256": "…",
+     "not_before": "…Z", "not_after": "…Z (24 h)", "boot_nonce": "…", "chain_seq": 18342 }
+   ```
+
+   The domain prefix is `"leasehold-session-v1" 0x00`.
+4. `Signer.Close()` wipes the instance key from memory.
+5. The session key signs all lease tokens and chain positions until the next rotation.
+   The previous session certificate stays valid until it expires, so tokens issued just
+   before a rotation keep verifying.
+
+### 5.2 The client side
+The chain the SDK checks gains one link:
+
+```
+vendor key → license → instance_key → session cert (time-valid) → lease token (session key)
+                                          └── tls_spki_sha256 == TLS peer key
+```
+
+This replaces the separate TLS endorsement from D2: one session certificate covers both
+the signing key and the TLS key.
+
+### 5.3 What it buys
+- A memory dump of the running daemon yields a session key that is **valid for at most
+  24 hours** and **can't be renewed** without unsealing the instance key on the genuine
+  host.
+- The long-term key is in memory for milliseconds a day instead of permanently.
+- It's the prerequisite for TPM support. A TPM signs slowly (tens of milliseconds per
+  operation), which is fine for one session certificate a day but too slow for every
+  heartbeat from thousands of clients.
+
+### 5.4 Memory hygiene (best effort)
+- Key bytes live in an `mlock`ed region, so they're never swapped.
+- The process sets `prctl(PR_SET_DUMPABLE, 0)` so it can't be ptraced by non-root users
+  and produces no core dumps; systemd also sets `LimitCORE=0`.
+- Key buffers are wiped explicitly on `Close`.
+- **Honest limit:** Go's runtime and crypto libraries may copy key material internally,
+  and root can always read `/proc/<pid>/mem`. These measures shorten exposure; they
+  don't eliminate it. Only a TPM (§6) removes the key from process memory entirely.
+
+## 6. Layer 3 (later): TPM-resident instance key
+
+With a TPM 2.0 chip, the instance key is **generated inside the TPM and can never be
+exported**, not even by root. `TPMStore.Open()` returns a `Signer` that asks the TPM to
+sign the daily session certificate.
+
+- **Defeats copying and VM cloning on physical hardware:** a clone has no TPM with that
+  key. A virtual TPM (vTPM) is cloned along with its VM, so this doesn't help VMs.
+- **Doesn't stop a patched binary on the same machine** from asking the TPM to sign. That
+  still requires defeating the vendor build (§4.3).
+- **Algorithm constraint:** TPM 2.0 supports ECDSA P-256 but generally **not Ed25519**.
+  The license format must therefore allow the instance key's algorithm to vary (K3).
+
+## 7. What's left for an attacker
+
+| Goal | Before this design | With Layers 1 + 2 (Phase 1, vendor build) | With TPM (later) |
+|------|--------------------|-------------------------------------------|------------------|
+| Run the license on a second machine | Copy `instance.key` | Reverse-engineer the vendor secret **and** supply the original host's raw serials | Impossible on physical hardware |
+| Run a patched daemon on the same machine | Rebuild open source, point it at the key file | Reverse-engineer the vendor binary (secret + unseal), or dump memory every 24 h | Reverse-engineer the vendor binary (patch it, then let the TPM sign) |
+| Clone the VM | Works; detected (D5) | Works; detected (D5) | Works with a vTPM; detected (D5) |
+
+The goal from D7 is met: defeating Leasehold goes from "edit open-source code" to
+"reverse-engineer a vendor binary." The remaining gap, a determined reverse engineer with
+root, is the same one every commercial on-prem license manager has.
+
+## 8. Decisions needed
+
+### K1: Key protection at rest in Phase 1
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Threshold host sealing with vendor secret (§4.2)** | Enforces the D8 policy cryptographically; tolerates the same hardware changes as the license; useless off-host or without the vendor binary. | Most complex option (~3 days). The Shamir and AEAD code needs careful review and test vectors. |
+| B. Simple wrap: encrypt the key under `HKDF(vendor_secret, strong components)`, all of which must match | Simple (~1 day). | Any change to a strong component, such as replacing the boot disk, breaks unsealing, even where the license policy would still accept the machine. That means more reactivations, and the two rules contradict each other. |
+| C. Plain 0600 file plus vendor-secret encryption, no host binding | Simplest. | Copying the data directory and the binary moves the key, so the protection depends entirely on the patched-daemon check. |
+| D. TPM in Phase 1 | Strongest. | Not every server has a TPM, and VMs only have vTPMs. Needs `go-tpm` work and a fallback anyway. Better as Phase 2+. |
+
+**Recommendation: A.** The interface (§4.1) keeps B, C, and D possible as alternative
+stores.
+
+### K2: In-memory session keys in Phase 1
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Yes, 24 h session certificates, rotated every 20 h** | The lease-signing key is memory-only. Required later for TPM performance. Puts the token and certificate format in place *before* the protocol freezes, so TPM support arrives without a protocol change. | ~2 days. One more link in the client chain. |
+| B. No; the instance key signs tokens directly and stays in memory | Simpler. | The long-term key sits in memory permanently. Adding delegation later changes the wire format. |
+| C. Yes, with 1 h certificates | Smaller window after a memory dump. | 24 unseals a day; tighter clock-skew tolerance needed between server and clients. |
+
+**Recommendation: A.**
+
+### K3: Instance key algorithm
+
+| Option | For | Against |
+|--------|-----|---------|
+| **A. Algorithm-agile field (`{"alg": "ed25519" \| "ecdsa-p256", "key": …}`); Ed25519 for software stores, P-256 for TPM** | TPM support later without a format change. Costs almost nothing now, because the format isn't frozen. | The SDK must implement two verifiers, both of which are in the Go standard library. |
+| B. Ed25519 only | Simplest. | TPM support later forces a format change, or rules out TPM entirely. |
+| C. P-256 everywhere, now | One algorithm. | ECDSA needs a good randomness source for every signature (Go handles this safely); keys and signatures are larger; it gives up Ed25519's simplicity in the common case. |
+
+**Recommendation: A.**
