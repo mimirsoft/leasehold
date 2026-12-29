@@ -1,0 +1,22 @@
+Docker container on a bare-metal host. The overlay root has no block device, there's
+no machine-id, and the container's eth0 is a veth (virtual). The host's DMI strings are
+visible but its root-only files aren't. Nothing here identifies a machine (decision D4).
+-- .dockerenv --
+-- proc/sys/kernel/osrelease --
+6.8.0-51-generic
+-- proc/1/cgroup --
+0::/
+-- proc/self/mountinfo --
+600 500 0:123 / / rw,relatime master:1 - overlay overlay rw,lowerdir=/var/lib/docker/overlay2/l/ABC
+-- !sys/class/dmi/id/product_uuid --
+4c4c4544-0042-3510-8051-b4c04f4d3633
+-- sys/class/dmi/id/sys_vendor --
+Dell Inc.
+-- sys/class/dmi/id/product_name --
+PowerEdge R650
+-- sys/class/net/lo -> ../../devices/virtual/net/lo --
+-- sys/devices/virtual/net/lo/address --
+00:00:00:00:00:00
+-- sys/class/net/eth0 -> ../../devices/virtual/net/eth0 --
+-- sys/devices/virtual/net/eth0/address --
+02:42:ac:11:00:02

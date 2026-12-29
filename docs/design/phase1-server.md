@@ -18,7 +18,7 @@ At the end of Phase 1:
    builds **their own `leaseholdd`** with `make vendor-build` (vendor keys and sealing
    secret baked in), and issues licenses with `lh-vendor`.
 2. A customer installs the vendor's `leaseholdd` on a Linux server, generates an
-   **activation request**, and receives a license **bound to that one server**.
+   **activation request**, and receives a license **bound to that one server**.   
 3. The vendor's app checks out seats from `leaseholdd`, renews them with heartbeats, and
    returns them. Seats held by crashed clients return to the pool automatically.
 4. The same license **can't** be served by a second `leaseholdd`, and cloning the server is
@@ -146,7 +146,10 @@ How we use them:
   nothing on USB.
 - Only the **burned-in** address from the `ETHTOOL_GPERMADDR` ioctl, which survives
   bonding and `ip link set address`.
-- Locally administered addresses (bit `0x02`) are discarded.
+- Locally administered addresses (bit `0x02`) are discarded. Note that this includes the
+  defaults of common hypervisors and clouds: libvirt/QEMU's `52:54:00:…` and AWS ENA's
+  `02:…`/`0a:…`/`0e:…` are locally administered. VMs there get no `mac` component.
+  VMware (`00:50:56`) and Hyper-V (`00:15:5d`) use registered prefixes and do get one.
 - At most 2 points come from MACs, so MACs can never satisfy the policy alone.
 
 ### 3.4 Hashing

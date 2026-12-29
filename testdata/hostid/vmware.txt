@@ -1,0 +1,35 @@
+VMware vSphere guest. SCSI disk with disk.EnableUUID set, so udev reports a serial.
+VMware's product_serial contains spaces, which normalization collapses.
+-- proc/sys/kernel/osrelease --
+5.14.0-503.el9.x86_64
+-- proc/cpuinfo --
+flags		: fpu vme de pse tsc hypervisor
+-- proc/self/mountinfo --
+25 1 8:2 / / rw,relatime shared:1 - xfs /dev/sda2 rw
+-- etc/machine-id --
+d00dfeed0123456789abcdef01234567
+-- !sys/class/dmi/id/product_uuid --
+564D1234-ABCD-EF01-2345-6789ABCDEF01
+-- !sys/class/dmi/id/product_serial --
+VMware-56 4d 12 34 ab cd ef 01-23 45 67 89 ab cd ef 01
+-- sys/class/dmi/id/sys_vendor --
+VMware, Inc.
+-- sys/class/dmi/id/product_name --
+VMware Virtual Platform
+-- sys/dev/block/8:2 -> ../../devices/pci0000:00/0000:00:10.0/host0/target0:0:0/0:0:0:0/block/sda/sda2 --
+-- sys/devices/pci0000:00/0000:00:10.0/host0/target0:0:0/0:0:0:0/block/sda/sda2/partition --
+2
+-- sys/devices/pci0000:00/0000:00:10.0/host0/target0:0:0/0:0:0:0/block/sda/dev --
+8:0
+-- run/udev/data/b8:0 --
+E:ID_SERIAL_SHORT=6000c2912345678901234567890abcde
+-- run/udev/data/b8:2 --
+E:ID_FS_UUID=f00dbabe-1234-4abc-8def-0123456789ab
+-- sys/class/net/ens192 -> ../../devices/pci0000:00/0000:00:15.0/0000:0b:00.0/net/ens192 --
+-- sys/devices/pci0000:00/0000:00:15.0/0000:0b:00.0/net/ens192/device -> ../../../0000:0b:00.0 --
+-- sys/devices/pci0000:00/0000:00:15.0/0000:0b:00.0/net/ens192/address --
+00:50:56:aa:bb:cc
+-- sys/devices/pci0000:00/0000:00:15.0/0000:0b:00.0/net/ens192/addr_assign_type --
+0
+-- ethtool/ens192/permaddr --
+00:50:56:aa:bb:cc

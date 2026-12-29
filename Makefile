@@ -25,7 +25,7 @@ RUN     = $(DOCKER) run --rm -i $(TTY) \
             $(DOCKER_ENV) $(DEV_IMAGE)
 
 .DEFAULT_GOAL := help
-.PHONY: help image build test race lint fmt vet tidy licenses cross generate check-generate vectors fuzz snapshot release ci shell clean
+.PHONY: help image build tools test race lint fmt vet tidy licenses cross generate check-generate vectors fuzz snapshot release ci shell clean
 
 help: ## Show targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  \033[36m%-10s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -35,6 +35,9 @@ image: ## Build the dev container image
 
 build: image ## Build binaries for the host platform into bin/
 	$(RUN) sh -c 'for c in $(CMDS); do go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$$c ./cmd/$$c || exit 1; done'
+
+tools: image ## Build developer tools into bin/ (hostidcapture: see testdata/hostid/README.md)
+	$(RUN) go build -trimpath -o bin/hostidcapture ./internal/tools/hostidcapture
 
 test: image ## Run unit tests
 	$(RUN) go test ./...
@@ -73,7 +76,7 @@ vectors: image ## Regenerate testdata/license test vectors (after an intentional
 	$(RUN) go test ./pkg/license -run '^TestVectors$$' -update
 
 fuzz: image ## Run each fuzz target for FUZZTIME (default 30s)
-	$(RUN) sh -c 'set -e; for t in "pkg/jcs FuzzTransform" "pkg/license FuzzParseAndVerify"; do set -- $$t; go test ./$$1 -run "^$$" -fuzz "^$$2$$" -fuzztime $(FUZZTIME); done'
+	$(RUN) sh -c 'set -e; for t in "pkg/jcs FuzzTransform" "pkg/license FuzzParseAndVerify" "pkg/hostid FuzzParseMountinfo"; do set -- $$t; go test ./$$1 -run "^$$" -fuzz "^$$2$$" -fuzztime $(FUZZTIME); done'
 
 snapshot: image ## Local goreleaser build (no publish)
 	$(RUN) goreleaser release --snapshot --clean

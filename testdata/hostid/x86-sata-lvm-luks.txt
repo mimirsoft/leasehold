@@ -1,0 +1,67 @@
+Supermicro whitebox. SATA SSD -> partition sda3 -> LUKS (dm-0) -> LVM root (dm-1), xfs.
+Firmware ships placeholder UUID and product serial (must be discarded); board serial is real.
+SATA has no sysfs serial attribute, so the serial comes from the udev database.
+A USB Ethernet dongle and a libvirt bridge must be ignored; Wi-Fi uses a random address
+and its driver reports no permanent one.
+-- proc/sys/kernel/osrelease --
+6.8.0-51-generic
+-- proc/self/mountinfo --
+26 1 253:1 / / rw,relatime shared:1 - xfs /dev/mapper/rhel-root rw,attr2,inode64
+-- etc/machine-id --
+a1b2c3d4e5f60718293a4b5c6d7e8f90
+-- !sys/class/dmi/id/product_uuid --
+03000200-0400-0500-0006-000700080009
+-- !sys/class/dmi/id/product_serial --
+To be filled by O.E.M.
+-- !sys/class/dmi/id/board_serial --
+WM19AS012345
+-- sys/class/dmi/id/sys_vendor --
+Supermicro
+-- sys/class/dmi/id/product_name --
+Super Server
+-- sys/dev/block/253:1 -> ../../devices/virtual/block/dm-1 --
+-- sys/devices/virtual/block/dm-1/dev --
+253:1
+-- sys/devices/virtual/block/dm-1/slaves/dm-0 -> ../../dm-0 --
+-- sys/class/block/dm-0 -> ../../devices/virtual/block/dm-0 --
+-- sys/devices/virtual/block/dm-0/dev --
+253:0
+-- sys/devices/virtual/block/dm-0/slaves/sda3 -> ../../../../pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda3 --
+-- sys/class/block/sda3 -> ../../devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda3 --
+-- sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda3/partition --
+3
+-- sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda3/dev --
+8:3
+-- sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/dev --
+8:0
+-- sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/device -> ../../../0:0:0:0 --
+-- sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/model --
+Samsung SSD 860
+-- run/udev/data/b8:0 --
+E:ID_MODEL=Samsung_SSD_860_EVO_500GB
+E:ID_SERIAL=Samsung_SSD_860_EVO_500GB_S3Z1NB0K654321X
+E:ID_SERIAL_SHORT=S3Z1NB0K654321X
+-- run/udev/data/b253:1 --
+E:DM_NAME=rhel-root
+E:ID_FS_UUID=0B5F7C2E-1D3A-4E5B-8C6D-7E8F9A0B1C2D
+-- sys/class/net/enp3s0 -> ../../devices/pci0000:00/0000:00:1c.0/0000:03:00.0/net/enp3s0 --
+-- sys/devices/pci0000:00/0000:00:1c.0/0000:03:00.0/net/enp3s0/device -> ../../../0000:03:00.0 --
+-- sys/devices/pci0000:00/0000:00:1c.0/0000:03:00.0/net/enp3s0/address --
+ac:1f:6b:10:20:30
+-- sys/devices/pci0000:00/0000:00:1c.0/0000:03:00.0/net/enp3s0/addr_assign_type --
+0
+-- sys/class/net/enx001122334455 -> ../../devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/net/enx001122334455 --
+-- sys/devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/net/enx001122334455/device -> ../../../2-1:1.0 --
+-- sys/devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/net/enx001122334455/address --
+00:11:22:33:44:55
+-- sys/devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/net/enx001122334455/addr_assign_type --
+0
+-- sys/class/net/wlp2s0 -> ../../devices/pci0000:00/0000:00:1c.1/0000:02:00.0/net/wlp2s0 --
+-- sys/devices/pci0000:00/0000:00:1c.1/0000:02:00.0/net/wlp2s0/device -> ../../../0000:02:00.0 --
+-- sys/devices/pci0000:00/0000:00:1c.1/0000:02:00.0/net/wlp2s0/address --
+d6:4e:1a:7c:00:12
+-- sys/devices/pci0000:00/0000:00:1c.1/0000:02:00.0/net/wlp2s0/addr_assign_type --
+3
+-- sys/class/net/virbr0 -> ../../devices/virtual/net/virbr0 --
+-- sys/devices/virtual/net/virbr0/address --
+52:54:00:aa:bb:cc

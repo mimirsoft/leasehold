@@ -1,0 +1,38 @@
+KVM guest (libvirt, Q35). virtio-blk disk configured without a serial, so there's no
+strong component unless the daemon can read the SMBIOS UUID. QEMU leaves product_serial
+empty. The virtio NIC has libvirt's default 52:54:00 prefix, which is a locally
+administered address (bit 0x02 of 0x52 is set), not a vendor OUI, so it's discarded.
+-- proc/sys/kernel/osrelease --
+6.1.0-28-amd64
+-- proc/cpuinfo --
+processor	: 0
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep hypervisor lahf_lm
+-- proc/self/mountinfo --
+21 1 254:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw,errors=remount-ro
+-- etc/machine-id --
+c0ffee00112233445566778899aabbcc
+-- !sys/class/dmi/id/product_uuid --
+8a3f2b1c-4d5e-6f70-8192-a3b4c5d6e7f8
+-- !sys/class/dmi/id/product_serial --
+
+-- sys/class/dmi/id/sys_vendor --
+QEMU
+-- sys/class/dmi/id/product_name --
+Standard PC (Q35 + ICH9, 2009)
+-- sys/dev/block/254:1 -> ../../devices/pci0000:00/0000:00:02.3/0000:04:00.0/virtio2/block/vda/vda1 --
+-- sys/devices/pci0000:00/0000:00:02.3/0000:04:00.0/virtio2/block/vda/vda1/partition --
+1
+-- sys/devices/pci0000:00/0000:00:02.3/0000:04:00.0/virtio2/block/vda/dev --
+254:0
+-- run/udev/data/b254:1 --
+E:ID_FS_UUID=e2b1c0d9-8f7e-4d6c-9b5a-4f3e2d1c0b9a
+-- run/udev/data/b254:0 --
+E:ID_PATH=pci-0000:04:00.0
+-- sys/class/net/enp1s0 -> ../../devices/pci0000:00/0000:00:02.0/0000:01:00.0/virtio0/net/enp1s0 --
+-- sys/devices/pci0000:00/0000:00:02.0/0000:01:00.0/virtio0/net/enp1s0/device -> ../../../virtio0 --
+-- sys/devices/pci0000:00/0000:00:02.0/0000:01:00.0/virtio0/net/enp1s0/address --
+52:54:00:12:34:56
+-- sys/devices/pci0000:00/0000:00:02.0/0000:01:00.0/virtio0/net/enp1s0/addr_assign_type --
+0
+-- ethtool/enp1s0/permaddr --
+52:54:00:12:34:56
