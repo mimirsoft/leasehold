@@ -175,10 +175,18 @@ superseded license on install.
 ## 5. Lease protocol
 
 ### 5.1 Transport
+**Decided (D1, [ADR-0006](../adr/0006-protocol-and-transport-security.md)):**
 **connect-go** (`connectrpc.com/connect`, Apache-2.0) over HTTPS. One protobuf definition
 in `proto/leasehold/v1alpha/` serves **both** gRPC and plain HTTP POST with JSON bodies.
-The Go SDK uses gRPC; a future C SDK can use libcurl and JSON, with no gRPC dependency.
-(This resolves open question 3 in PLAN.md; see D1.)
+The Go SDK uses gRPC. Client libraries for other languages are built in this project as
+needed, from the same `.proto`; a C SDK can use libcurl and JSON with no gRPC dependency.
+
+**TLS 1.3 only (D2).** Server and SDK set `MinVersion: TLS 1.3`. Anything older fails
+the handshake: no fallback and no override setting. TLS 1.3 fixes the cipher suites
+(AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305) and always provides forward secrecy. Key
+exchange prefers the hybrid post-quantum **X25519MLKEM768** group and falls back to X25519.
+This protects recorded traffic against future quantum decryption ("harvest now, decrypt
+later"). There is no 0-RTT early data, so there's no replay risk.
 
 Default port: TCP **7470**, configurable.
 
@@ -246,17 +254,27 @@ visible in `lhctl licenses`. The server re-checks hourly and immediately after `
 
 The SDK trusts **only** the vendor public key compiled into the app:
 
-1. Connect over TLS. The server presents a self-signed certificate **whose key is the
-   instance key**.
-2. Call `GetServerInfo` and verify the returned license with the embedded vendor key. The
-   license names `instance_key`.
-3. **TLS pinning:** require that the TLS peer key equals that instance key. If it doesn't,
-   disconnect. This gives MITM protection with zero configuration and no CA. (A customer
-   who wants a corporate-CA certificate for the web UI later can add a second listener;
-   SDK traffic stays pinned. See D2.)
+1. Connect with TLS 1.3. The server presents a self-signed certificate for its **TLS
+   key**, an ECDSA P-256 key generated on first start, separate from the Ed25519 instance
+   key. The SDK records the peer's public key; it doesn't use a CA trust store.
+2. Call `GetServerInfo`. This sends no user or host data. The response carries the
+   installed licenses and a **TLS key endorsement**:
+   `Ed25519.Sign(instance_key, "leasehold-tls-v1" 0x00 ‖ SHA-256(TLS SPKI))`.
+3. Verify a license with the embedded vendor key. The license names `instance_key`.
+4. Verify the endorsement with that `instance_key`, and require the endorsed SPKI hash to
+   equal the TLS peer key from step 1. If any check fails, disconnect **before** sending
+   `Checkout` or any client information. This gives MITM protection with zero
+   configuration, no CA, and no certificate expiry. (A corporate-CA listener for a future
+   web UI would be separate; SDK traffic always stays pinned.)
+
+   *Why a separate P-256 TLS key:* Ed25519 certificates are valid in TLS 1.3, but some TLS
+   stacks that future client libraries may use don't accept them, notably Windows SChannel
+   (used by .NET on Windows) and some Java and embedded stacks. P-256 works everywhere.
+   The endorsement keeps it chained to the vendor-certified instance key, and the TLS key
+   can be rotated by re-endorsing it without reactivating the license.
 4. On each token, verify the instance-key signature, that `client_nonce` is ours, that
    `vendor/product/feature` match the request, and that `expires_at` is in the future.
-5. Cache the verified license and the latest chain position (§8.2) in
+5. Cache the verified license and the latest signed lease token (§8.2) in
    `$XDG_STATE_HOME/leasehold/<vendor>/`.
 
 **Server discovery:**
@@ -505,8 +523,8 @@ what changes if you choose otherwise. Summary:
 
 | # | Decision | Recommendation |
 |---|----------|----------------|
-| D1 | Wire protocol | connect-go (gRPC + HTTP/JSON from one definition) |
-| D2 | TLS trust model | Pin TLS to the instance key |
+| D1 | Wire protocol | ✅ **Decided 2026-12-29:** connect-go (gRPC + HTTP/JSON from one definition) |
+| D2 | TLS trust model | ✅ **Decided 2026-12-29:** pin TLS to the instance key; TLS 1.3 only |
 | D3 | Default seat grouping | `none` (one seat per process) |
 | D4 | `leaseholdd` in containers/Kubernetes | Not in v0.1 |
 | D5 | Reaction to fork/rollback | `warn` by default; `deny` per license |
@@ -518,6 +536,8 @@ what changes if you choose otherwise. Summary:
 ---
 
 ### D1: Wire protocol
+
+> **Decided 2026-12-29: Option A (connect-go).** Client libraries for other languages are built in this project as needed, from the same `.proto`. See [ADR-0006](../adr/0006-protocol-and-transport-security.md).
 
 **Question.** Which protocol do clients use to talk to `leaseholdd`?
 
@@ -546,6 +566,8 @@ Phase 1 and to every future SDK.
 ---
 
 ### D2: TLS trust model
+
+> **Decided 2026-12-29: Option A, TLS 1.3 only.** The TLS key is ECDSA P-256, endorsed by the Ed25519 instance key (§7), for compatibility with every client stack. Key exchange prefers hybrid post-quantum X25519MLKEM768. See [ADR-0006](../adr/0006-protocol-and-transport-security.md).
 
 **Question.** How does a client know it's talking to the real licensed server, and how is
 the connection encrypted?

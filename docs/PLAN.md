@@ -76,7 +76,7 @@ docs/             plan, features, ADRs, specs
 - [ ] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
 - [ ] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching
 - [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests
-- [ ] `leaseholdd`: SQLite store, activation, vendor-key pinning, lease engine, connect-go API (gRPC + HTTP/JSON)
+- [ ] `leaseholdd`: SQLite store, activation, vendor-key pinning, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
 - [ ] Lease tokens signed by the instance key; TLS pinned to the instance key
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection
@@ -107,12 +107,13 @@ docs/             plan, features, ADRs, specs
 
 ### Later
 - [ ] TPM-bound instance keys (prevents VM-clone attacks on physical hardware)
+- [ ] Post-quantum license signatures (ML-DSA) via the `alg` field (ADR-0006)
 
 Timelines assume about one full-time-equivalent contributor. They are estimates, not commitments.
 
 ## Open questions
 1. ~~Final name~~: **Leasehold** (decided 2026-12-24).
 2. ~~Sustainability model~~: **community project**; third parties may sell support/services (decided 2026-12-24, see ADR-0001).
-3. **Wire format for non-Go SDKs:** proposed connect-go (gRPC + HTTP/JSON), see Phase 1 design D1.
+3. ~~Wire format~~: **connect-go** (gRPC + HTTP/JSON); TLS 1.3 only, pinned to the instance key (decided 2026-12-29, ADR-0006).
 4. **Minimum host ID match:** proposed 60% of bound weight + one strong component, see Phase 1 design D8.
 5. ~~Serverless node-locked licenses~~: **dropped** (decided 2026-12-24, ADR-0005).
