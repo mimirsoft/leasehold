@@ -1,0 +1,9 @@
+Your Acme license follows.
+
+-----BEGIN LEASEHOLD LICENSE-----
+{"vendor":"acme","renewal":{"renewal_key":{"key":"7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E=","alg":"ed25519"},"period_days":30},"product":"solver","not_before":"2027-01-01T00:00:00Z","not_after":"2027-12-31T23:59:59Z","metadata":{"order":"PO-778"},"license_id":"01JFX3K9Q2V7T8M4N6P0R5S1W3","issued_at":"2027-01-01T00:00:00Z","format_version":1,"features":[{"version_max":"2027.06","name":"solver-pro","dup_group":"user_host","count":5,"attributes":{"max_cores":"64","Edition":"Pro \u003c\u0026\u003e"}},{"not_after":"2027-06-30T23:59:59Z","name":"solver-basic","count":20}],"customer":{"name":"Example Corp","id":"cust-1234"},"binding":{"type":"server","on_fork":"warn","instance_key":{"key":"gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q=","alg":"ed25519"},"hostid":{"scheme":"lh1","policy":{"require_strong":true,"min_score":6,"allow_virtual":true},"components":[{"kind":"smbios-uuid","hash":"AQEBAQEBAQEBAQEBAQEBAQ"},{"kind":"disk-serial","hash":"AgICAgICAgICAgICAgICAg"},{"kind":"machine-id","hash":"AwMDAwMDAwMDAwMDAwMDAw"}]}}}
+-----BEGIN LEASEHOLD SIGNATURE-----
+alg: ed25519
+key-id: 34750f98bd59fcfc
+sig: 2+SwXrS99xoPgj1BsJcINAxEqheX4focuP3eeQsPFGW8Dyxh0tOSWpdBoNl68sxGqcrM8MIsJB4Fxg3ApLc7Cg==
+-----END LEASEHOLD LICENSE-----

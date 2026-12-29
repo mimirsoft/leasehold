@@ -73,7 +73,7 @@ docs/             plan, features, ADRs, specs
 - [x] Phase 1 detailed design for review (`docs/design/phase1-server.md`)
 
 ### Phase 1: v0.1 "Single server, floating seats" (≈13 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
-- [ ] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
+- [x] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
 - [ ] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching
 - [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests; per-customer keystore (ADR-0007)
 - [ ] `leaseholdd`: SQLite store, activation, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
