@@ -20,11 +20,12 @@ RUN     = $(DOCKER) run --rm -i $(TTY) \
             -e GOCACHE=/src/.cache/go-build \
             -e GOMODCACHE=/src/.cache/mod \
             -e GOLANGCI_LINT_CACHE=/src/.cache/golangci \
+            -e BUF_CACHE_DIR=/src/.cache/buf \
             -e GOTOOLCHAIN=local \
             $(DOCKER_ENV) $(DEV_IMAGE)
 
 .DEFAULT_GOAL := help
-.PHONY: help image build test race lint fmt vet tidy licenses cross vectors fuzz snapshot release ci shell clean
+.PHONY: help image build test race lint fmt vet tidy licenses cross generate check-generate vectors fuzz snapshot release ci shell clean
 
 help: ## Show targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  \033[36m%-10s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -61,6 +62,13 @@ cross: image ## Build all binaries for linux/amd64 and linux/arm64 into dist/cro
 	  for c in $(CMDS); do GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
 	    -o dist/cross/$$os-$$arch/$$c ./cmd/$$c; done; echo "ok $$p"; done'
 
+generate: image ## Lint the protobuf definitions and regenerate gen/ (buf + connect-go)
+	$(RUN) sh -c 'buf lint && buf format --diff --exit-code && buf generate'
+
+check-generate: generate ## Fail if generated code in gen/ is out of date
+	@git diff --exit-code -- gen/ || { echo "gen/ is out of date: run make generate and commit"; exit 1; }
+	@test -z "$$(git status --porcelain -- gen/)" || { echo "untracked files in gen/: run make generate and commit"; exit 1; }
+
 vectors: image ## Regenerate testdata/license test vectors (after an intentional format change)
 	$(RUN) go test ./pkg/license -run '^TestVectors$$' -update
 
@@ -74,7 +82,7 @@ release: DOCKER_ENV = -e GITHUB_TOKEN
 release: image ## Publish a release with goreleaser (CI only; needs a tag and GITHUB_TOKEN)
 	$(RUN) goreleaser release --clean
 
-ci: lint vet test race licenses cross ## Everything CI runs on Linux
+ci: lint vet test race licenses cross check-generate ## Everything CI runs on Linux
 
 shell: image ## Interactive shell in the dev container
 	$(RUN) bash
