@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mimirsoft/leasehold/internal/secmem"
+	"github.com/mimirsoft/leasehold/internal/server/store"
 	"github.com/mimirsoft/leasehold/pkg/license"
 	"github.com/mimirsoft/leasehold/pkg/session"
 	"github.com/mimirsoft/leasehold/pkg/sigdoc"
@@ -136,11 +137,20 @@ func (d *Daemon) rotateSession(ctx context.Context) error {
 		NotBefore:     license.NewTime(now),
 		NotAfter:      license.NewTime(now.Add(d.sessionLifetime)),
 		BootNonce:     d.bootNonce,
+		ChainSeq:      d.store.Head().Seq,
 	}
 	doc, err := session.Issue(cert, signer)
 	if err != nil {
 		keyBuf.Destroy()
 		return err
+	}
+	// Recorded before the session signs anything, so every token it signs sits after
+	// this event in the chain.
+	if _, err := d.store.Append(ctx, store.Event{Kind: "session.issue", At: now, Data: map[string]string{
+		"session_key_id": cert.SessionKey.ID(), "boot_nonce": d.bootNonce,
+		"not_after": cert.NotAfter.Format(time.RFC3339)}}); err != nil {
+		keyBuf.Destroy()
+		return fmt.Errorf("recording the session certificate: %w", err)
 	}
 	tlsCert, err := selfSignedCert(tlsKey, d.cfg.Vendor, cert.NotBefore.Time, cert.NotAfter.Time)
 	if err != nil {

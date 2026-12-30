@@ -28,6 +28,7 @@ func testConfig(t *testing.T) *config.Config {
 	c.DataDir = filepath.Join(dir, "data")
 	c.AdminSocket = filepath.Join(dir, "run", "admin.sock")
 	c.Listen = "127.0.0.1:0"
+	c.Beacon = config.BeaconOff // tests that use the beacon pick their own group and port
 	return c
 }
 

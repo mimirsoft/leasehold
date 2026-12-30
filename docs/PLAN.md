@@ -82,9 +82,9 @@ docs/             plan, features, ADRs, specs
 - [x] Instance key sealing ([design/instance-key.md](design/instance-key.md)): `KeyStore`, threshold host sealing with the sealing secret, reseal on license install
 - [x] 24 h in-memory session keys and certificates (`pkg/session`, `pkg/sigdoc`), rotation every 20 h
 - [x] Memory hygiene (`internal/secmem`: locked, non-dumpable key buffers; process non-dumpable, no core dumps)
-- [x] Lease tokens signed by the session key (`pkg/lease`)
-- [ ] TLS pinned via the session certificate (SDK side); event-chain position in tokens
-- [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
+- [x] Lease tokens signed by the session key (`pkg/lease`), carrying the event-chain position
+- [ ] TLS pinned via the session certificate (SDK side)
+- [x] One-license-one-server: host binding, hash-chained event log, fork/rollback detection via client witnesses, signed LAN beacon, `on_fork: deny`, `lhctl integrity [ack]`
 - [ ] Clock-rollback detection
 - [ ] Short-lived license validity + renewal certificates ([design/license-renewal.md](design/license-renewal.md)): renewal key per customer, `lhctl renewal-request`, `lh-vendor renew`, server + SDK enforcement, expiry alerts
 - [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors

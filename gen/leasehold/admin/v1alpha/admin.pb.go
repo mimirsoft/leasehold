@@ -96,7 +96,14 @@ type StatusResponse struct {
 	// Memory protection of key material, e.g. "process non-dumpable; keys locked in RAM".
 	MemoryProtection string `protobuf:"bytes,15,opt,name=memory_protection,json=memoryProtection,proto3" json:"memory_protection,omitempty"`
 	// Leases currently held (neither expired nor revoked).
-	LeasesActive  int64 `protobuf:"varint,16,opt,name=leases_active,json=leasesActive,proto3" json:"leases_active,omitempty"`
+	LeasesActive int64 `protobuf:"varint,16,opt,name=leases_active,json=leasesActive,proto3" json:"leases_active,omitempty"`
+	// Event-chain length (the seq of its last event).
+	ChainSeq uint64 `protobuf:"varint,17,opt,name=chain_seq,json=chainSeq,proto3" json:"chain_seq,omitempty"`
+	// Fork, rollback and clone findings: all, and those not yet acknowledged.
+	IntegrityViolations     int64 `protobuf:"varint,18,opt,name=integrity_violations,json=integrityViolations,proto3" json:"integrity_violations,omitempty"`
+	IntegrityUnacknowledged int64 `protobuf:"varint,19,opt,name=integrity_unacknowledged,json=integrityUnacknowledged,proto3" json:"integrity_unacknowledged,omitempty"`
+	// LAN beacon state, e.g. "multicast 239.255.76.72:7470" or "disabled".
+	Beacon        string `protobuf:"bytes,20,opt,name=beacon,proto3" json:"beacon,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -241,6 +248,34 @@ func (x *StatusResponse) GetLeasesActive() int64 {
 		return x.LeasesActive
 	}
 	return 0
+}
+
+func (x *StatusResponse) GetChainSeq() uint64 {
+	if x != nil {
+		return x.ChainSeq
+	}
+	return 0
+}
+
+func (x *StatusResponse) GetIntegrityViolations() int64 {
+	if x != nil {
+		return x.IntegrityViolations
+	}
+	return 0
+}
+
+func (x *StatusResponse) GetIntegrityUnacknowledged() int64 {
+	if x != nil {
+		return x.IntegrityUnacknowledged
+	}
+	return 0
+}
+
+func (x *StatusResponse) GetBeacon() string {
+	if x != nil {
+		return x.Beacon
+	}
+	return ""
 }
 
 type GenerateActivationRequest struct {
@@ -762,12 +797,304 @@ func (x *FeatureSummary) GetNotAfter() *timestamppb.Timestamp {
 	return nil
 }
 
+type ListIntegrityRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListIntegrityRequest) Reset() {
+	*x = ListIntegrityRequest{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListIntegrityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListIntegrityRequest) ProtoMessage() {}
+
+func (x *ListIntegrityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListIntegrityRequest.ProtoReflect.Descriptor instead.
+func (*ListIntegrityRequest) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{10}
+}
+
+type ListIntegrityResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Events []*IntegrityEvent      `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	// The event chain's current position.
+	ChainSeq  uint64 `protobuf:"varint,2,opt,name=chain_seq,json=chainSeq,proto3" json:"chain_seq,omitempty"`
+	ChainHead []byte `protobuf:"bytes,3,opt,name=chain_head,json=chainHead,proto3" json:"chain_head,omitempty"`
+	// Result of recomputing every head from the stored events; empty if it verifies.
+	ChainProblem  string `protobuf:"bytes,4,opt,name=chain_problem,json=chainProblem,proto3" json:"chain_problem,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListIntegrityResponse) Reset() {
+	*x = ListIntegrityResponse{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListIntegrityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListIntegrityResponse) ProtoMessage() {}
+
+func (x *ListIntegrityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListIntegrityResponse.ProtoReflect.Descriptor instead.
+func (*ListIntegrityResponse) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListIntegrityResponse) GetEvents() []*IntegrityEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *ListIntegrityResponse) GetChainSeq() uint64 {
+	if x != nil {
+		return x.ChainSeq
+	}
+	return 0
+}
+
+func (x *ListIntegrityResponse) GetChainHead() []byte {
+	if x != nil {
+		return x.ChainHead
+	}
+	return nil
+}
+
+func (x *ListIntegrityResponse) GetChainProblem() string {
+	if x != nil {
+		return x.ChainProblem
+	}
+	return ""
+}
+
+// IntegrityEvent is a recorded finding (design §8.2).
+type IntegrityEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// "fork", "rollback" or "clone".
+	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Detail     string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	DetectedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=detected_at,json=detectedAt,proto3" json:"detected_at,omitempty"`
+	// Position of the finding in the event chain.
+	ChainSeq uint64 `protobuf:"varint,5,opt,name=chain_seq,json=chainSeq,proto3" json:"chain_seq,omitempty"`
+	// Set once an administrator acknowledged it.
+	AckedAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=acked_at,json=ackedAt,proto3" json:"acked_at,omitempty"`
+	AckReason     string                 `protobuf:"bytes,7,opt,name=ack_reason,json=ackReason,proto3" json:"ack_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntegrityEvent) Reset() {
+	*x = IntegrityEvent{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrityEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrityEvent) ProtoMessage() {}
+
+func (x *IntegrityEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrityEvent.ProtoReflect.Descriptor instead.
+func (*IntegrityEvent) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *IntegrityEvent) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *IntegrityEvent) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *IntegrityEvent) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *IntegrityEvent) GetDetectedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DetectedAt
+	}
+	return nil
+}
+
+func (x *IntegrityEvent) GetChainSeq() uint64 {
+	if x != nil {
+		return x.ChainSeq
+	}
+	return 0
+}
+
+func (x *IntegrityEvent) GetAckedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AckedAt
+	}
+	return nil
+}
+
+func (x *IntegrityEvent) GetAckReason() string {
+	if x != nil {
+		return x.AckReason
+	}
+	return ""
+}
+
+type AckIntegrityRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Why the findings are expected (for example "restored from backup after disk
+	// failure"). Required; the vendor sees it in usage reports (Phase 2).
+	Reason        string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckIntegrityRequest) Reset() {
+	*x = AckIntegrityRequest{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckIntegrityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckIntegrityRequest) ProtoMessage() {}
+
+func (x *AckIntegrityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckIntegrityRequest.ProtoReflect.Descriptor instead.
+func (*AckIntegrityRequest) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *AckIntegrityRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type AckIntegrityResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Acknowledged  []int64                `protobuf:"varint,1,rep,packed,name=acknowledged,proto3" json:"acknowledged,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckIntegrityResponse) Reset() {
+	*x = AckIntegrityResponse{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckIntegrityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckIntegrityResponse) ProtoMessage() {}
+
+func (x *AckIntegrityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckIntegrityResponse.ProtoReflect.Descriptor instead.
+func (*AckIntegrityResponse) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *AckIntegrityResponse) GetAcknowledged() []int64 {
+	if x != nil {
+		return x.Acknowledged
+	}
+	return nil
+}
+
 var File_leasehold_admin_v1alpha_admin_proto protoreflect.FileDescriptor
 
 const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\n" +
 	"#leasehold/admin/v1alpha/admin.proto\x12\x17leasehold.admin.v1alpha\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\rStatusRequest\"\xbc\x05\n" +
+	"\rStatusRequest\"\xdf\x06\n" +
 	"\x0eStatusResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06vendor\x18\x02 \x01(\tR\x06vendor\x129\n" +
@@ -786,7 +1113,11 @@ const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\x11session_not_after\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fsessionNotAfter\x12'\n" +
 	"\x0fsession_problem\x18\x0e \x01(\tR\x0esessionProblem\x12+\n" +
 	"\x11memory_protection\x18\x0f \x01(\tR\x10memoryProtection\x12#\n" +
-	"\rleases_active\x18\x10 \x01(\x03R\fleasesActive\"\x1b\n" +
+	"\rleases_active\x18\x10 \x01(\x03R\fleasesActive\x12\x1b\n" +
+	"\tchain_seq\x18\x11 \x01(\x04R\bchainSeq\x121\n" +
+	"\x14integrity_violations\x18\x12 \x01(\x03R\x13integrityViolations\x129\n" +
+	"\x18integrity_unacknowledged\x18\x13 \x01(\x03R\x17integrityUnacknowledged\x12\x16\n" +
+	"\x06beacon\x18\x14 \x01(\tR\x06beacon\"\x1b\n" +
 	"\x19GenerateActivationRequest\"\xc9\x02\n" +
 	"\x1aGenerateActivationResponse\x12\x18\n" +
 	"\arequest\x18\x01 \x01(\fR\arequest\x12p\n" +
@@ -833,12 +1164,35 @@ const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\x12\x1f\n" +
 	"\vversion_max\x18\x03 \x01(\tR\n" +
 	"versionMax\x127\n" +
-	"\tnot_after\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bnotAfter2\xd2\x03\n" +
+	"\tnot_after\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bnotAfter\"\x16\n" +
+	"\x14ListIntegrityRequest\"\xb9\x01\n" +
+	"\x15ListIntegrityResponse\x12?\n" +
+	"\x06events\x18\x01 \x03(\v2'.leasehold.admin.v1alpha.IntegrityEventR\x06events\x12\x1b\n" +
+	"\tchain_seq\x18\x02 \x01(\x04R\bchainSeq\x12\x1d\n" +
+	"\n" +
+	"chain_head\x18\x03 \x01(\fR\tchainHead\x12#\n" +
+	"\rchain_problem\x18\x04 \x01(\tR\fchainProblem\"\xfc\x01\n" +
+	"\x0eIntegrityEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x12;\n" +
+	"\vdetected_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"detectedAt\x12\x1b\n" +
+	"\tchain_seq\x18\x05 \x01(\x04R\bchainSeq\x125\n" +
+	"\backed_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\aackedAt\x12\x1d\n" +
+	"\n" +
+	"ack_reason\x18\a \x01(\tR\tackReason\"-\n" +
+	"\x13AckIntegrityRequest\x12\x16\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\":\n" +
+	"\x14AckIntegrityResponse\x12\"\n" +
+	"\facknowledged\x18\x01 \x03(\x03R\facknowledged2\xb4\x05\n" +
 	"\fAdminService\x12^\n" +
 	"\x06Status\x12&.leasehold.admin.v1alpha.StatusRequest\x1a'.leasehold.admin.v1alpha.StatusResponse\"\x03\x90\x02\x01\x12}\n" +
 	"\x12GenerateActivation\x122.leasehold.admin.v1alpha.GenerateActivationRequest\x1a3.leasehold.admin.v1alpha.GenerateActivationResponse\x12q\n" +
 	"\x0eInstallLicense\x12..leasehold.admin.v1alpha.InstallLicenseRequest\x1a/.leasehold.admin.v1alpha.InstallLicenseResponse\x12p\n" +
-	"\fListLicenses\x12,.leasehold.admin.v1alpha.ListLicensesRequest\x1a-.leasehold.admin.v1alpha.ListLicensesResponse\"\x03\x90\x02\x01B\xf0\x01\n" +
+	"\fListLicenses\x12,.leasehold.admin.v1alpha.ListLicensesRequest\x1a-.leasehold.admin.v1alpha.ListLicensesResponse\"\x03\x90\x02\x01\x12s\n" +
+	"\rListIntegrity\x12-.leasehold.admin.v1alpha.ListIntegrityRequest\x1a..leasehold.admin.v1alpha.ListIntegrityResponse\"\x03\x90\x02\x01\x12k\n" +
+	"\fAckIntegrity\x12,.leasehold.admin.v1alpha.AckIntegrityRequest\x1a-.leasehold.admin.v1alpha.AckIntegrityResponseB\xf0\x01\n" +
 	"\x1bcom.leasehold.admin.v1alphaB\n" +
 	"AdminProtoP\x01ZGgithub.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha;adminv1alpha\xa2\x02\x03LAX\xaa\x02\x17Leasehold.Admin.V1alpha\xca\x02\x17Leasehold\\Admin\\V1alpha\xe2\x02#Leasehold\\Admin\\V1alpha\\GPBMetadata\xea\x02\x19Leasehold::Admin::V1alphab\x06proto3"
 
@@ -854,7 +1208,7 @@ func file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP() []byte {
 	return file_leasehold_admin_v1alpha_admin_proto_rawDescData
 }
 
-var file_leasehold_admin_v1alpha_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_leasehold_admin_v1alpha_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_leasehold_admin_v1alpha_admin_proto_goTypes = []any{
 	(*StatusRequest)(nil),              // 0: leasehold.admin.v1alpha.StatusRequest
 	(*StatusResponse)(nil),             // 1: leasehold.admin.v1alpha.StatusResponse
@@ -866,31 +1220,43 @@ var file_leasehold_admin_v1alpha_admin_proto_goTypes = []any{
 	(*ListLicensesResponse)(nil),       // 7: leasehold.admin.v1alpha.ListLicensesResponse
 	(*LicenseStatus)(nil),              // 8: leasehold.admin.v1alpha.LicenseStatus
 	(*FeatureSummary)(nil),             // 9: leasehold.admin.v1alpha.FeatureSummary
-	nil,                                // 10: leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
-	(*timestamppb.Timestamp)(nil),      // 11: google.protobuf.Timestamp
+	(*ListIntegrityRequest)(nil),       // 10: leasehold.admin.v1alpha.ListIntegrityRequest
+	(*ListIntegrityResponse)(nil),      // 11: leasehold.admin.v1alpha.ListIntegrityResponse
+	(*IntegrityEvent)(nil),             // 12: leasehold.admin.v1alpha.IntegrityEvent
+	(*AckIntegrityRequest)(nil),        // 13: leasehold.admin.v1alpha.AckIntegrityRequest
+	(*AckIntegrityResponse)(nil),       // 14: leasehold.admin.v1alpha.AckIntegrityResponse
+	nil,                                // 15: leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
+	(*timestamppb.Timestamp)(nil),      // 16: google.protobuf.Timestamp
 }
 var file_leasehold_admin_v1alpha_admin_proto_depIdxs = []int32{
-	11, // 0: leasehold.admin.v1alpha.StatusResponse.started_at:type_name -> google.protobuf.Timestamp
-	11, // 1: leasehold.admin.v1alpha.StatusResponse.session_not_after:type_name -> google.protobuf.Timestamp
-	10, // 2: leasehold.admin.v1alpha.GenerateActivationResponse.component_kinds:type_name -> leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
+	16, // 0: leasehold.admin.v1alpha.StatusResponse.started_at:type_name -> google.protobuf.Timestamp
+	16, // 1: leasehold.admin.v1alpha.StatusResponse.session_not_after:type_name -> google.protobuf.Timestamp
+	15, // 2: leasehold.admin.v1alpha.GenerateActivationResponse.component_kinds:type_name -> leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
 	8,  // 3: leasehold.admin.v1alpha.InstallLicenseResponse.installed:type_name -> leasehold.admin.v1alpha.LicenseStatus
 	8,  // 4: leasehold.admin.v1alpha.ListLicensesResponse.licenses:type_name -> leasehold.admin.v1alpha.LicenseStatus
-	11, // 5: leasehold.admin.v1alpha.LicenseStatus.not_after:type_name -> google.protobuf.Timestamp
+	16, // 5: leasehold.admin.v1alpha.LicenseStatus.not_after:type_name -> google.protobuf.Timestamp
 	9,  // 6: leasehold.admin.v1alpha.LicenseStatus.features:type_name -> leasehold.admin.v1alpha.FeatureSummary
-	11, // 7: leasehold.admin.v1alpha.FeatureSummary.not_after:type_name -> google.protobuf.Timestamp
-	0,  // 8: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
-	2,  // 9: leasehold.admin.v1alpha.AdminService.GenerateActivation:input_type -> leasehold.admin.v1alpha.GenerateActivationRequest
-	4,  // 10: leasehold.admin.v1alpha.AdminService.InstallLicense:input_type -> leasehold.admin.v1alpha.InstallLicenseRequest
-	6,  // 11: leasehold.admin.v1alpha.AdminService.ListLicenses:input_type -> leasehold.admin.v1alpha.ListLicensesRequest
-	1,  // 12: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
-	3,  // 13: leasehold.admin.v1alpha.AdminService.GenerateActivation:output_type -> leasehold.admin.v1alpha.GenerateActivationResponse
-	5,  // 14: leasehold.admin.v1alpha.AdminService.InstallLicense:output_type -> leasehold.admin.v1alpha.InstallLicenseResponse
-	7,  // 15: leasehold.admin.v1alpha.AdminService.ListLicenses:output_type -> leasehold.admin.v1alpha.ListLicensesResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	16, // 7: leasehold.admin.v1alpha.FeatureSummary.not_after:type_name -> google.protobuf.Timestamp
+	12, // 8: leasehold.admin.v1alpha.ListIntegrityResponse.events:type_name -> leasehold.admin.v1alpha.IntegrityEvent
+	16, // 9: leasehold.admin.v1alpha.IntegrityEvent.detected_at:type_name -> google.protobuf.Timestamp
+	16, // 10: leasehold.admin.v1alpha.IntegrityEvent.acked_at:type_name -> google.protobuf.Timestamp
+	0,  // 11: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
+	2,  // 12: leasehold.admin.v1alpha.AdminService.GenerateActivation:input_type -> leasehold.admin.v1alpha.GenerateActivationRequest
+	4,  // 13: leasehold.admin.v1alpha.AdminService.InstallLicense:input_type -> leasehold.admin.v1alpha.InstallLicenseRequest
+	6,  // 14: leasehold.admin.v1alpha.AdminService.ListLicenses:input_type -> leasehold.admin.v1alpha.ListLicensesRequest
+	10, // 15: leasehold.admin.v1alpha.AdminService.ListIntegrity:input_type -> leasehold.admin.v1alpha.ListIntegrityRequest
+	13, // 16: leasehold.admin.v1alpha.AdminService.AckIntegrity:input_type -> leasehold.admin.v1alpha.AckIntegrityRequest
+	1,  // 17: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
+	3,  // 18: leasehold.admin.v1alpha.AdminService.GenerateActivation:output_type -> leasehold.admin.v1alpha.GenerateActivationResponse
+	5,  // 19: leasehold.admin.v1alpha.AdminService.InstallLicense:output_type -> leasehold.admin.v1alpha.InstallLicenseResponse
+	7,  // 20: leasehold.admin.v1alpha.AdminService.ListLicenses:output_type -> leasehold.admin.v1alpha.ListLicensesResponse
+	11, // 21: leasehold.admin.v1alpha.AdminService.ListIntegrity:output_type -> leasehold.admin.v1alpha.ListIntegrityResponse
+	14, // 22: leasehold.admin.v1alpha.AdminService.AckIntegrity:output_type -> leasehold.admin.v1alpha.AckIntegrityResponse
+	17, // [17:23] is the sub-list for method output_type
+	11, // [11:17] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_leasehold_admin_v1alpha_admin_proto_init() }
@@ -904,7 +1270,7 @@ func file_leasehold_admin_v1alpha_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_leasehold_admin_v1alpha_admin_proto_rawDesc), len(file_leasehold_admin_v1alpha_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

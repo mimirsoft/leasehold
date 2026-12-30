@@ -7,17 +7,21 @@
 //
 //	vendor key → license → instance key → session certificate → lease token
 //
-// Task 9 adds the event-chain position (§8.2) to the token.
+// Each token carries the server's event-chain position (§8.2). Clients keep the last
+// token and the certificate that signed it, and present both as evidence with their
+// next Checkout; see VerifyEvidence.
 package lease
 
 import (
 	"crypto"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/mimirsoft/leasehold/pkg/license"
+	"github.com/mimirsoft/leasehold/pkg/session"
 	"github.com/mimirsoft/leasehold/pkg/sigdoc"
 )
 
@@ -50,6 +54,32 @@ type Token struct {
 	HeartbeatInterval int `json:"heartbeat_interval"`
 	// SessionKeyID names the session certificate whose key signed this token.
 	SessionKeyID string `json:"session_key_id"`
+	// Chain is the server's event-chain position when the token was issued: after the
+	// grant for a new lease, the current head for a renewal.
+	Chain ChainPosition `json:"chain"`
+}
+
+// ChainPosition is a point in a server's event chain.
+type ChainPosition struct {
+	Seq uint64 `json:"seq"`
+	// Head is base64url (no padding) of the 32-byte SHA-256 head after event Seq.
+	Head string `json:"head"`
+}
+
+// NewChainPosition encodes a position.
+func NewChainPosition(seq uint64, head [sha256.Size]byte) ChainPosition {
+	return ChainPosition{Seq: seq, Head: base64.RawURLEncoding.EncodeToString(head[:])}
+}
+
+// HeadBytes decodes Head.
+func (p ChainPosition) HeadBytes() ([sha256.Size]byte, error) {
+	var out [sha256.Size]byte
+	b, err := base64.RawURLEncoding.DecodeString(p.Head)
+	if err != nil || len(b) != sha256.Size {
+		return out, fmt.Errorf("%w: chain head malformed", ErrInvalid)
+	}
+	copy(out[:], b)
+	return out, nil
 }
 
 // EncodeNonce returns the token form of a client nonce.
@@ -94,8 +124,37 @@ func (t *Token) validate() error {
 		return fmt.Errorf("%w: expires_at not after issued_at", ErrInvalid)
 	case t.HeartbeatInterval < 1:
 		return fmt.Errorf("%w: heartbeat_interval %d", ErrInvalid, t.HeartbeatInterval)
+	case t.Chain.Seq < 1:
+		return fmt.Errorf("%w: chain position missing", ErrInvalid)
 	}
-	return nil
+	_, err := t.Chain.HeadBytes()
+	return err
+}
+
+// Evidence is a token a client received earlier, with the certificate that signed it.
+type Evidence struct {
+	Certificate *session.Certificate
+	Token       *Token
+}
+
+// VerifyEvidence checks that a lease token and session certificate were produced by
+// the holder of instanceKey, at any time in the past: the certificate must be signed
+// by the instance key and the token by the certificate's session key. A server uses
+// this to check what a client presents (fork and rollback detection, design §8.2).
+// Expiry doesn't matter: an old genuine token is still evidence of what was said.
+func VerifyEvidence(certDoc, tokenDoc *sigdoc.Document, instanceKey license.PublicKey) (*Evidence, error) {
+	cert, err := session.VerifySignature(certDoc, instanceKey)
+	if err != nil {
+		return nil, err
+	}
+	tok, err := Verify(tokenDoc, cert.SessionKey)
+	if err != nil {
+		return nil, err
+	}
+	if tok.Vendor != cert.Vendor {
+		return nil, fmt.Errorf("%w: token vendor %q, certificate vendor %q", ErrInvalid, tok.Vendor, cert.Vendor)
+	}
+	return &Evidence{Certificate: cert, Token: tok}, nil
 }
 
 // Remaining returns how long the token is valid at now (negative once expired).

@@ -21,6 +21,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -39,6 +41,9 @@ var (
 // Store is an open database.
 type Store struct {
 	db *sql.DB
+
+	chainMu sync.Mutex // serializes chain appends
+	head    atomic.Pointer[Position]
 }
 
 type migration struct {
@@ -107,6 +112,10 @@ func Open(ctx context.Context, file string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
 	if err := s.migrate(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := s.loadHead(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -225,12 +234,19 @@ type LicenseBlock struct {
 // Install pins keys and stores license blocks in one transaction: a license file is
 // installed completely or not at all. Re-installing an identical block is a no-op;
 // a different block under an existing license id is ErrExists.
+// The installed license ids are recorded in the event chain.
 func (s *Store) Install(ctx context.Context, pins []VendorKey, blocks []LicenseBlock, at time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+	ids := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		ids = append(ids, b.LicenseID)
 	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	_, err := s.write(ctx, &Event{Kind: "license.install", At: at, Data: map[string]any{"license_ids": ids}}, func(tx *sql.Tx) error {
+		return install(ctx, tx, pins, blocks, at)
+	})
+	return err
+}
+
+func install(ctx context.Context, tx *sql.Tx, pins []VendorKey, blocks []LicenseBlock, at time.Time) error {
 	for _, k := range pins {
 		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO vendor_keys (key_id, public_key, pinned_at) VALUES (?, ?, ?) ON CONFLICT (key_id) DO NOTHING",
@@ -254,7 +270,7 @@ func (s *Store) Install(ctx context.Context, pins []VendorKey, blocks []LicenseB
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // InstallLicense stores a verified license block.
@@ -354,33 +370,43 @@ func (s *Store) Leases(ctx context.Context) ([]Lease, error) {
 	return out, rows.Err()
 }
 
-// InsertLease stores a new lease.
-func (s *Store) InsertLease(ctx context.Context, l *Lease) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO leases (lease_id, license_id, product, feature, count,
-		seat_key, client_nonce, client_user, client_host, client_pid, app_version, product_version,
-		peer_addr, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		l.LeaseID, l.LicenseID, l.Product, l.Feature, l.Count, l.SeatKey, l.ClientNonce, l.ClientUser,
-		l.ClientHost, l.ClientPID, l.AppVersion, l.ProductVersion, l.PeerAddr,
-		formatTime(l.CreatedAt), formatTime(l.ExpiresAt))
-	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
-		return fmt.Errorf("%w: lease %s", ErrExists, l.LeaseID)
-	}
-	return err
+// InsertLease stores a new lease and records ev with it.
+func (s *Store) InsertLease(ctx context.Context, l *Lease, ev Event) (Position, error) {
+	pos, err := s.write(ctx, &ev, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO leases (lease_id, license_id, product, feature, count,
+			seat_key, client_nonce, client_user, client_host, client_pid, app_version, product_version,
+			peer_addr, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			l.LeaseID, l.LicenseID, l.Product, l.Feature, l.Count, l.SeatKey, l.ClientNonce, l.ClientUser,
+			l.ClientHost, l.ClientPID, l.AppVersion, l.ProductVersion, l.PeerAddr,
+			formatTime(l.CreatedAt), formatTime(l.ExpiresAt))
+		if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return fmt.Errorf("%w: lease %s", ErrExists, l.LeaseID)
+		}
+		return err
+	})
+	return pos, err
 }
 
 // RenewLease records a renewal: the new expiry and the license now granting the seat.
+// Renewals aren't chain events; the renewed token carries the current head.
 func (s *Store) RenewLease(ctx context.Context, leaseID, licenseID string, expires time.Time) error {
-	return s.updateOne(ctx, "UPDATE leases SET license_id = ?, expires_at = ? WHERE lease_id = ?",
-		licenseID, formatTime(expires), leaseID)
+	_, err := s.write(ctx, nil, func(tx *sql.Tx) error {
+		return updateOne(ctx, tx, "UPDATE leases SET license_id = ?, expires_at = ? WHERE lease_id = ?",
+			licenseID, formatTime(expires), leaseID)
+	})
+	return err
 }
 
-// RevokeLease marks a lease revoked.
-func (s *Store) RevokeLease(ctx context.Context, leaseID string, at time.Time) error {
-	return s.updateOne(ctx, "UPDATE leases SET revoked_at = ? WHERE lease_id = ?", formatTime(at), leaseID)
+// RevokeLease marks a lease revoked and records ev.
+func (s *Store) RevokeLease(ctx context.Context, leaseID string, at time.Time, ev Event) error {
+	_, err := s.write(ctx, &ev, func(tx *sql.Tx) error {
+		return updateOne(ctx, tx, "UPDATE leases SET revoked_at = ? WHERE lease_id = ?", formatTime(at), leaseID)
+	})
+	return err
 }
 
-func (s *Store) updateOne(ctx context.Context, query string, args ...any) error {
-	res, err := s.db.ExecContext(ctx, query, args...)
+func updateOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -392,20 +418,19 @@ func (s *Store) updateOne(ctx context.Context, query string, args ...any) error 
 	return nil
 }
 
-// DeleteLeases removes leases in one transaction. Missing ids are ignored.
-func (s *Store) DeleteLeases(ctx context.Context, ids ...string) error {
+// DeleteLeases removes leases in one transaction and records ev with them. Missing ids
+// are ignored. Nothing is written for an empty list.
+func (s *Store) DeleteLeases(ctx context.Context, ev Event, ids ...string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM leases WHERE lease_id = ?", id); err != nil {
-			return err
+	_, err := s.write(ctx, &ev, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM leases WHERE lease_id = ?", id); err != nil {
+				return err
+			}
 		}
-	}
-	return tx.Commit()
+		return nil
+	})
+	return err
 }

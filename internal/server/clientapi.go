@@ -37,6 +37,7 @@ const (
 	minNonce, maxNonce = 16, 64
 	maxClientString    = 256
 	maxSeatsPerRequest = 10_000
+	clientMaxRequest   = 4*sigdoc.MaxPayload + 16<<10
 )
 
 // setEntitlements replaces the lease engine's view of the licenses. A non-empty problem
@@ -148,6 +149,8 @@ func (s *leaseService) GetServerInfo(ctx context.Context, _ *leasev1.GetServerIn
 	if prev != nil {
 		resp.PreviousSessionCertificate = toProto(prev.doc)
 	}
+	head := s.d.store.Head()
+	resp.ChainHead = &leasev1.ChainPosition{Seq: head.Seq, Head: head.Head[:]}
 	return resp, nil
 }
 
@@ -261,6 +264,7 @@ func (d *Daemon) token(g *leases.Grant, now time.Time) (*leasev1.SignedDocument,
 			IssuedAt: license.NewTime(now), ExpiresAt: license.NewTime(l.ExpiresAt),
 			HeartbeatInterval: int(g.Heartbeat / time.Second),
 			SessionKeyID:      sess.cert.SessionKey.ID(),
+			Chain:             lease.NewChainPosition(g.Chain.Seq, g.Chain.Head),
 		}, sess)
 		if errors.Is(err, errSessionWiped) && attempt == 0 {
 			continue
@@ -276,6 +280,9 @@ func (s *leaseService) Checkout(ctx context.Context, req *leasev1.CheckoutReques
 	if _, err := s.d.signingSession(); err != nil {
 		return nil, err
 	}
+	peer := peerAddress(ctx)
+	// Evidence first: under on_fork: deny, a finding must stop this very checkout.
+	s.d.checkEvidence(ctx, req.GetLastSessionCertificate(), req.GetLastToken(), peer)
 	now := s.d.now()
 	ents, problem := s.d.entitlements()
 	if problem != "" {
@@ -287,7 +294,7 @@ func (s *leaseService) Checkout(ctx context.Context, req *leasev1.CheckoutReques
 		Product: req.GetProduct(), Feature: req.GetFeature(), Version: req.GetVersion(),
 		Count: int(req.GetCount()), Nonce: req.GetClientNonce(),
 		User: c.GetUser(), Host: c.GetHost(), PID: c.GetPid(), AppVersion: c.GetAppVersion(),
-		Peer: peerAddress(ctx),
+		Peer: peer,
 	}
 	g, den, err := s.d.engine.Checkout(ctx, r, ents, now)
 	if err != nil {
@@ -300,7 +307,7 @@ func (s *leaseService) Checkout(ctx context.Context, req *leasev1.CheckoutReques
 	tok, err := s.d.token(g, now)
 	if err != nil {
 		// Don't leave a seat taken that the client never got a token for.
-		_ = s.d.engine.Checkin(ctx, g.Lease.LeaseID, g.Lease.ClientNonce)
+		_ = s.d.engine.Checkin(ctx, g.Lease.LeaseID, g.Lease.ClientNonce, now)
 		return nil, err
 	}
 	s.d.log.Debug("lease granted", "lease_id", g.Lease.LeaseID, "feature", r.Feature, "count", g.Lease.Count,
@@ -341,7 +348,7 @@ func (s *leaseService) Checkin(ctx context.Context, req *leasev1.CheckinRequest)
 	if req.GetLeaseId() == "" {
 		return nil, invalid("lease_id is required")
 	}
-	if err := s.d.engine.Checkin(ctx, req.GetLeaseId(), req.GetClientNonce()); err != nil {
+	if err := s.d.engine.Checkin(ctx, req.GetLeaseId(), req.GetClientNonce(), s.d.now()); err != nil {
 		return nil, engineError(err)
 	}
 	s.d.log.Debug("lease checked in", "lease_id", req.GetLeaseId())

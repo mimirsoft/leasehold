@@ -53,6 +53,8 @@ type Options struct {
 	VendorKeys []string
 	// SessionLifetime and SessionRotateAfter override the session timing (tests).
 	SessionLifetime, SessionRotateAfter time.Duration
+	// BeaconInterval overrides DefaultBeaconInterval (tests).
+	BeaconInterval time.Duration
 }
 
 // Daemon is a running leaseholdd.
@@ -88,6 +90,11 @@ type Daemon struct {
 	ents       []leases.Entitlement
 	entProblem string
 	listenAddr atomic.Pointer[string] // client API address once listening
+
+	violMu         sync.RWMutex // guards violations
+	violations     []store.Violation
+	beaconInterval time.Duration
+	beaconState    atomic.Pointer[string]
 }
 
 // New prepares the data directory: it takes the exclusive lock, then opens and
@@ -158,6 +165,18 @@ func New(ctx context.Context, opts Options) (*Daemon, error) {
 		_ = d.close()
 		return nil, err
 	}
+	if err := d.startChain(ctx); err != nil {
+		_ = d.close()
+		return nil, fmt.Errorf("starting the event chain: %w", err)
+	}
+	if err := d.loadViolations(ctx); err != nil {
+		_ = d.close()
+		return nil, err
+	}
+	d.beaconInterval = DefaultBeaconInterval
+	if opts.BeaconInterval > 0 {
+		d.beaconInterval = opts.BeaconInterval
+	}
 	return d, nil
 }
 
@@ -190,7 +209,9 @@ func (d *Daemon) Run(ctx context.Context) (err error) {
 	csrv := connect.NewServer()
 	leaseholdv1alphaconnect.RegisterLeaseServiceHandler(csrv, &leaseService{d: d})
 	cmux := http.NewServeMux()
-	connecthttp.Mount(cmux, csrv)
+	// Requests are small; the largest is a Checkout carrying a token and certificate as
+	// evidence (§8.2), each bounded by sigdoc.MaxPayload.
+	connecthttp.Mount(cmux, csrv, connecthttp.WithReadMaxBytes(clientMaxRequest))
 	client := &http.Server{Handler: cmux, TLSConfig: d.tlsConfig(),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 5 * time.Minute,
 		ErrorLog: slog.NewLogLogger(d.log.Handler(), slog.LevelDebug)} // failed handshakes are routine
@@ -204,6 +225,7 @@ func (d *Daemon) Run(ctx context.Context) (err error) {
 	var bg sync.WaitGroup
 	bg.Go(func() { d.sessionLoop(bgCtx) })
 	bg.Go(func() { d.maintenanceLoop(bgCtx) })
+	d.startBeacon(bgCtx, &bg)
 	defer func() { stopBackground(); bg.Wait() }()
 
 	errc := make(chan error, 2)

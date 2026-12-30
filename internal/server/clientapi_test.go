@@ -74,7 +74,8 @@ func verifyServer(t *testing.T, lc leaseholdv1alphaconnect.LeaseServiceClient, p
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(info.GetLicenses()) != 1 || info.GetSessionCertificate() == nil || !info.GetServerTime().AsTime().Equal(now) {
+	if len(info.GetLicenses()) != 1 || info.GetSessionCertificate() == nil || !info.GetServerTime().AsTime().Equal(now) ||
+		info.GetChainHead().GetSeq() == 0 || len(info.GetChainHead().GetHead()) != 32 {
 		t.Fatalf("server info: %v", info)
 	}
 	// vendor key → license → instance key

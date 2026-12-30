@@ -98,11 +98,15 @@ message CheckoutRequest {
   // Random value chosen by the client; echoed in the signed token (replay protection).
   bytes client_nonce = 6;
   ClientInfo client = 7;
-  // Most recent lease token this client received from this server instance, presented
-  // as fork/rollback evidence (§8.2). Empty on first contact.
+  // Most recent lease token this client received from this server instance (same
+  // instance key), presented as fork/rollback evidence (§8.2). Empty on first contact.
   SignedDocument last_token = 8;
   // Client's clock, for skew detection (§9).
   google.protobuf.Timestamp client_time = 9;
+  // The session certificate that signed last_token. Required with last_token: a clone's
+  // session keys are unknown to the original, so the server checks the token through
+  // this certificate against its own instance key.
+  SignedDocument last_session_certificate = 10;
 }
 
 // DenialReason explains why seats were not granted.

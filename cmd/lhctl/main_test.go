@@ -23,6 +23,7 @@ func TestStatusAgainstDaemon(t *testing.T) {
 	cfg.DataDir = filepath.Join(dir, "data")
 	cfg.AdminSocket = filepath.Join(dir, "admin.sock")
 	cfg.Listen = "127.0.0.1:0"
+	cfg.Beacon = config.BeaconOff
 	d, err := server.New(context.Background(), server.Options{Config: cfg, Version: "v0.0.0-test"})
 	if err != nil {
 		t.Fatal(err)
@@ -47,10 +48,26 @@ func TestStatusAgainstDaemon(t *testing.T) {
 		errOut.Reset()
 		time.Sleep(10 * time.Millisecond)
 	}
-	for _, want := range []string{"acme", "v0.0.0-test", "instance key:", "licenses installed:  0 (run lhctl activation-request", cfg.DataDir} {
+	for _, want := range []string{"acme", "v0.0.0-test", "instance key:", "licenses installed:  0 (run lhctl activation-request",
+		cfg.DataDir, "ok, no findings", "disabled"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("status output lacks %q:\n%s", want, out.String())
 		}
+	}
+
+	out.Reset()
+	if code := run([]string{"--socket", cfg.AdminSocket, "integrity"}, &out, &errOut); code != 0 ||
+		!strings.Contains(out.String(), "verifies") || !strings.Contains(out.String(), "No fork, rollback or clone findings") {
+		t.Errorf("integrity: exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	errOut.Reset()
+	if code := run([]string{"--socket", cfg.AdminSocket, "integrity", "ack"}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "--reason") {
+		t.Errorf("ack without a reason: exit %d, %s", code, errOut.String())
+	}
+	errOut.Reset()
+	if code := run([]string{"--socket", cfg.AdminSocket, "integrity", "ack", "--reason", "x"}, &out, &errOut); code != 1 ||
+		!strings.Contains(errOut.String(), "no unacknowledged") {
+		t.Errorf("ack with nothing to acknowledge: exit %d, %s", code, errOut.String())
 	}
 }
 
