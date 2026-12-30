@@ -88,8 +88,13 @@ type StatusResponse struct {
 	InstanceKeyUnlocks bool `protobuf:"varint,10,opt,name=instance_key_unlocks,json=instanceKeyUnlocks,proto3" json:"instance_key_unlocks,omitempty"`
 	// Why it doesn't unlock (or why no key exists yet), without identifier values.
 	InstanceKeyProblem string `protobuf:"bytes,11,opt,name=instance_key_problem,json=instanceKeyProblem,proto3" json:"instance_key_problem,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Current session key (signs lease tokens) and when its certificate expires.
+	SessionKeyId    string                 `protobuf:"bytes,12,opt,name=session_key_id,json=sessionKeyId,proto3" json:"session_key_id,omitempty"`
+	SessionNotAfter *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=session_not_after,json=sessionNotAfter,proto3" json:"session_not_after,omitempty"`
+	// Why there's no valid session, if there isn't.
+	SessionProblem string `protobuf:"bytes,14,opt,name=session_problem,json=sessionProblem,proto3" json:"session_problem,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StatusResponse) Reset() {
@@ -195,6 +200,27 @@ func (x *StatusResponse) GetInstanceKeyUnlocks() bool {
 func (x *StatusResponse) GetInstanceKeyProblem() string {
 	if x != nil {
 		return x.InstanceKeyProblem
+	}
+	return ""
+}
+
+func (x *StatusResponse) GetSessionKeyId() string {
+	if x != nil {
+		return x.SessionKeyId
+	}
+	return ""
+}
+
+func (x *StatusResponse) GetSessionNotAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SessionNotAfter
+	}
+	return nil
+}
+
+func (x *StatusResponse) GetSessionProblem() string {
+	if x != nil {
+		return x.SessionProblem
 	}
 	return ""
 }
@@ -723,7 +749,7 @@ var File_leasehold_admin_v1alpha_admin_proto protoreflect.FileDescriptor
 const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\n" +
 	"#leasehold/admin/v1alpha/admin.proto\x12\x17leasehold.admin.v1alpha\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\rStatusRequest\"\xd3\x03\n" +
+	"\rStatusRequest\"\xea\x04\n" +
 	"\x0eStatusResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06vendor\x18\x02 \x01(\tR\x06vendor\x129\n" +
@@ -737,7 +763,10 @@ const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\x14instance_key_storage\x18\t \x01(\tR\x12instanceKeyStorage\x120\n" +
 	"\x14instance_key_unlocks\x18\n" +
 	" \x01(\bR\x12instanceKeyUnlocks\x120\n" +
-	"\x14instance_key_problem\x18\v \x01(\tR\x12instanceKeyProblem\"\x1b\n" +
+	"\x14instance_key_problem\x18\v \x01(\tR\x12instanceKeyProblem\x12$\n" +
+	"\x0esession_key_id\x18\f \x01(\tR\fsessionKeyId\x12F\n" +
+	"\x11session_not_after\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fsessionNotAfter\x12'\n" +
+	"\x0fsession_problem\x18\x0e \x01(\tR\x0esessionProblem\"\x1b\n" +
 	"\x19GenerateActivationRequest\"\xc9\x02\n" +
 	"\x1aGenerateActivationResponse\x12\x18\n" +
 	"\arequest\x18\x01 \x01(\fR\arequest\x12p\n" +
@@ -822,25 +851,26 @@ var file_leasehold_admin_v1alpha_admin_proto_goTypes = []any{
 }
 var file_leasehold_admin_v1alpha_admin_proto_depIdxs = []int32{
 	11, // 0: leasehold.admin.v1alpha.StatusResponse.started_at:type_name -> google.protobuf.Timestamp
-	10, // 1: leasehold.admin.v1alpha.GenerateActivationResponse.component_kinds:type_name -> leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
-	8,  // 2: leasehold.admin.v1alpha.InstallLicenseResponse.installed:type_name -> leasehold.admin.v1alpha.LicenseStatus
-	8,  // 3: leasehold.admin.v1alpha.ListLicensesResponse.licenses:type_name -> leasehold.admin.v1alpha.LicenseStatus
-	11, // 4: leasehold.admin.v1alpha.LicenseStatus.not_after:type_name -> google.protobuf.Timestamp
-	9,  // 5: leasehold.admin.v1alpha.LicenseStatus.features:type_name -> leasehold.admin.v1alpha.FeatureSummary
-	11, // 6: leasehold.admin.v1alpha.FeatureSummary.not_after:type_name -> google.protobuf.Timestamp
-	0,  // 7: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
-	2,  // 8: leasehold.admin.v1alpha.AdminService.GenerateActivation:input_type -> leasehold.admin.v1alpha.GenerateActivationRequest
-	4,  // 9: leasehold.admin.v1alpha.AdminService.InstallLicense:input_type -> leasehold.admin.v1alpha.InstallLicenseRequest
-	6,  // 10: leasehold.admin.v1alpha.AdminService.ListLicenses:input_type -> leasehold.admin.v1alpha.ListLicensesRequest
-	1,  // 11: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
-	3,  // 12: leasehold.admin.v1alpha.AdminService.GenerateActivation:output_type -> leasehold.admin.v1alpha.GenerateActivationResponse
-	5,  // 13: leasehold.admin.v1alpha.AdminService.InstallLicense:output_type -> leasehold.admin.v1alpha.InstallLicenseResponse
-	7,  // 14: leasehold.admin.v1alpha.AdminService.ListLicenses:output_type -> leasehold.admin.v1alpha.ListLicensesResponse
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	11, // 1: leasehold.admin.v1alpha.StatusResponse.session_not_after:type_name -> google.protobuf.Timestamp
+	10, // 2: leasehold.admin.v1alpha.GenerateActivationResponse.component_kinds:type_name -> leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
+	8,  // 3: leasehold.admin.v1alpha.InstallLicenseResponse.installed:type_name -> leasehold.admin.v1alpha.LicenseStatus
+	8,  // 4: leasehold.admin.v1alpha.ListLicensesResponse.licenses:type_name -> leasehold.admin.v1alpha.LicenseStatus
+	11, // 5: leasehold.admin.v1alpha.LicenseStatus.not_after:type_name -> google.protobuf.Timestamp
+	9,  // 6: leasehold.admin.v1alpha.LicenseStatus.features:type_name -> leasehold.admin.v1alpha.FeatureSummary
+	11, // 7: leasehold.admin.v1alpha.FeatureSummary.not_after:type_name -> google.protobuf.Timestamp
+	0,  // 8: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
+	2,  // 9: leasehold.admin.v1alpha.AdminService.GenerateActivation:input_type -> leasehold.admin.v1alpha.GenerateActivationRequest
+	4,  // 10: leasehold.admin.v1alpha.AdminService.InstallLicense:input_type -> leasehold.admin.v1alpha.InstallLicenseRequest
+	6,  // 11: leasehold.admin.v1alpha.AdminService.ListLicenses:input_type -> leasehold.admin.v1alpha.ListLicensesRequest
+	1,  // 12: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
+	3,  // 13: leasehold.admin.v1alpha.AdminService.GenerateActivation:output_type -> leasehold.admin.v1alpha.GenerateActivationResponse
+	5,  // 14: leasehold.admin.v1alpha.AdminService.InstallLicense:output_type -> leasehold.admin.v1alpha.InstallLicenseResponse
+	7,  // 15: leasehold.admin.v1alpha.AdminService.ListLicenses:output_type -> leasehold.admin.v1alpha.ListLicensesResponse
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_leasehold_admin_v1alpha_admin_proto_init() }

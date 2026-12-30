@@ -37,6 +37,12 @@ func (a *adminService) Status(ctx context.Context, _ *adminv1.StatusRequest) (*a
 		InstanceKeyStorage: a.d.keys.Kind(),
 	}
 	resp.InstanceKeyUnlocks, resp.InstanceKeyProblem = a.d.keyUnlocks(ctx)
+	cur, _, problem := a.d.sessions()
+	resp.SessionProblem = problem
+	if cur != nil {
+		resp.SessionKeyId = cur.cert.SessionKey.ID()
+		resp.SessionNotAfter = timestamppb.New(cur.cert.NotAfter.Time)
+	}
 	return resp, nil
 }
 

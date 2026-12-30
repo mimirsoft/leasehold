@@ -56,6 +56,11 @@ message StatusResponse {
   bool instance_key_unlocks = 10;
   // Why it doesn't unlock (or why no key exists yet), without identifier values.
   string instance_key_problem = 11;
+  // Current session key (signs lease tokens) and when its certificate expires.
+  string session_key_id = 12;
+  google.protobuf.Timestamp session_not_after = 13;
+  // Why there's no valid session, if there isn't.
+  string session_problem = 14;
 }
 
 message GenerateActivationRequest {}

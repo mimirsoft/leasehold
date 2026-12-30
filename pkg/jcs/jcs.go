@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -440,4 +441,39 @@ func appendString(b []byte, s string) ([]byte, error) {
 func compareUTF16(a, b string) int {
 	ua, ub := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
 	return slices.Compare(ua, ub)
+}
+
+// ErrKeyCase is returned by CheckSnakeCaseKeys.
+var ErrKeyCase = errors.New("jcs: object key is not lowercase snake_case")
+
+var snakeKeyRe = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// CheckSnakeCaseKeys requires lowercase snake_case keys in every object of a parsed
+// value, except inside the values of the named free-form keys (for example "metadata").
+// encoding/json matches struct fields case-insensitively, so without this check a
+// signed payload holding both "count" and "Count" could be read differently by
+// different implementations.
+func CheckSnakeCaseKeys(v any, freeForm ...string) error {
+	return checkKeys(v, false, freeForm)
+}
+
+func checkKeys(v any, exempt bool, freeForm []string) error {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, child := range v {
+			if !exempt && !snakeKeyRe.MatchString(k) {
+				return fmt.Errorf("%w: %q", ErrKeyCase, k)
+			}
+			if err := checkKeys(child, slices.Contains(freeForm, k), freeForm); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, child := range v {
+			if err := checkKeys(child, false, freeForm); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
