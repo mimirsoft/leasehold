@@ -41,6 +41,10 @@ func (a *adminService) Status(ctx context.Context, _ *adminv1.StatusRequest) (*a
 	}
 	resp.InstanceKeyUnlocks, resp.InstanceKeyProblem = a.d.keyUnlocks(ctx)
 	resp.MemoryProtection = memoryProtection()
+	if addr := a.d.listenAddr.Load(); addr != nil {
+		resp.ListenAddress = *addr
+	}
+	resp.LeasesActive = int64(len(a.d.engine.Live(a.d.now())))
 	cur, _, problem := a.d.sessions()
 	resp.SessionProblem = problem
 	if cur != nil {

@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -34,8 +35,10 @@ const (
 // can't be locked; it can't mint leases, only impersonate this server's TLS endpoint
 // for at most the certificate's lifetime.
 type activeSession struct {
-	cert *session.Certificate
-	doc  *sigdoc.Document
+	cert    *session.Certificate
+	doc     *sigdoc.Document
+	pub     ed25519.PublicKey
+	tlsCert *tls.Certificate // self-signed wrapper of tlsKey, served by the client API
 
 	mu     sync.Mutex // guards the keys: wipe unmaps keyBuf, so signing must exclude it
 	keyBuf *secmem.Buffer
@@ -73,6 +76,7 @@ func (s *activeSession) wipe() {
 	s.keyBuf.Destroy()
 	s.keyBuf = nil
 	s.tlsKey = nil
+	s.tlsCert = nil
 }
 
 func newBootNonce() string {
@@ -138,10 +142,16 @@ func (d *Daemon) rotateSession(ctx context.Context) error {
 		keyBuf.Destroy()
 		return err
 	}
+	tlsCert, err := selfSignedCert(tlsKey, d.cfg.Vendor, cert.NotBefore.Time, cert.NotAfter.Time)
+	if err != nil {
+		keyBuf.Destroy()
+		return err
+	}
 
 	d.sessMu.Lock()
 	d.previous.wipe()
-	d.previous, d.current = d.current, &activeSession{cert: cert, doc: doc, keyBuf: keyBuf, tlsKey: tlsKey}
+	d.previous, d.current = d.current, &activeSession{cert: cert, doc: doc, pub: sessPub,
+		tlsCert: tlsCert, keyBuf: keyBuf, tlsKey: tlsKey}
 	d.sessionProblem = ""
 	d.sessMu.Unlock()
 	d.log.Info("session certificate issued", "session_key_id", cert.SessionKey.ID(),

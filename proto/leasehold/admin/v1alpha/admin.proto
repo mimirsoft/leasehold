@@ -63,6 +63,8 @@ message StatusResponse {
   string session_problem = 14;
   // Memory protection of key material, e.g. "process non-dumpable; keys locked in RAM".
   string memory_protection = 15;
+  // Leases currently held (neither expired nor revoked).
+  int64 leases_active = 16;
 }
 
 message GenerateActivationRequest {}

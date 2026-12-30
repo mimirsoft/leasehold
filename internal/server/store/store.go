@@ -296,3 +296,116 @@ func (s *Store) CountLicenses(ctx context.Context) (int, error) {
 	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM licenses").Scan(&n)
 	return n, err
 }
+
+// Lease is one persisted lease (migration 0002).
+type Lease struct {
+	LeaseID        string
+	LicenseID      string
+	Product        string
+	Feature        string
+	Count          int
+	SeatKey        string
+	ClientNonce    []byte
+	ClientUser     string
+	ClientHost     string
+	ClientPID      uint32
+	AppVersion     string
+	ProductVersion string
+	PeerAddr       string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	RevokedAt      *time.Time
+}
+
+// Leases returns every stored lease, oldest first.
+func (s *Store) Leases(ctx context.Context) ([]Lease, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT lease_id, license_id, product, feature, count, seat_key,
+		client_nonce, client_user, client_host, client_pid, app_version, product_version, peer_addr,
+		created_at, expires_at, revoked_at FROM leases ORDER BY created_at, lease_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	var out []Lease
+	for rows.Next() {
+		var l Lease
+		var created, expires string
+		var revoked sql.NullString
+		if err := rows.Scan(&l.LeaseID, &l.LicenseID, &l.Product, &l.Feature, &l.Count, &l.SeatKey,
+			&l.ClientNonce, &l.ClientUser, &l.ClientHost, &l.ClientPID, &l.AppVersion, &l.ProductVersion,
+			&l.PeerAddr, &created, &expires, &revoked); err != nil {
+			return nil, err
+		}
+		if l.CreatedAt, err = parseTime(created); err != nil {
+			return nil, err
+		}
+		if l.ExpiresAt, err = parseTime(expires); err != nil {
+			return nil, err
+		}
+		if revoked.Valid {
+			t, err := parseTime(revoked.String)
+			if err != nil {
+				return nil, err
+			}
+			l.RevokedAt = &t
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// InsertLease stores a new lease.
+func (s *Store) InsertLease(ctx context.Context, l *Lease) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO leases (lease_id, license_id, product, feature, count,
+		seat_key, client_nonce, client_user, client_host, client_pid, app_version, product_version,
+		peer_addr, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		l.LeaseID, l.LicenseID, l.Product, l.Feature, l.Count, l.SeatKey, l.ClientNonce, l.ClientUser,
+		l.ClientHost, l.ClientPID, l.AppVersion, l.ProductVersion, l.PeerAddr,
+		formatTime(l.CreatedAt), formatTime(l.ExpiresAt))
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return fmt.Errorf("%w: lease %s", ErrExists, l.LeaseID)
+	}
+	return err
+}
+
+// RenewLease records a renewal: the new expiry and the license now granting the seat.
+func (s *Store) RenewLease(ctx context.Context, leaseID, licenseID string, expires time.Time) error {
+	return s.updateOne(ctx, "UPDATE leases SET license_id = ?, expires_at = ? WHERE lease_id = ?",
+		licenseID, formatTime(expires), leaseID)
+}
+
+// RevokeLease marks a lease revoked.
+func (s *Store) RevokeLease(ctx context.Context, leaseID string, at time.Time) error {
+	return s.updateOne(ctx, "UPDATE leases SET revoked_at = ? WHERE lease_id = ?", formatTime(at), leaseID)
+}
+
+func (s *Store) updateOne(ctx context.Context, query string, args ...any) error {
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return fmt.Errorf("%w: lease %v", ErrNotFound, args[len(args)-1])
+	}
+	return nil
+}
+
+// DeleteLeases removes leases in one transaction. Missing ids are ignored.
+func (s *Store) DeleteLeases(ctx context.Context, ids ...string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM leases WHERE lease_id = ?", id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

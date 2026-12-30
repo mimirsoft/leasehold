@@ -16,6 +16,7 @@ import (
 
 	adminv1 "github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha"
 	"github.com/mimirsoft/leasehold/internal/armor"
+	"github.com/mimirsoft/leasehold/internal/server/leases"
 	"github.com/mimirsoft/leasehold/internal/server/store"
 	"github.com/mimirsoft/leasehold/pkg/hostid"
 	"github.com/mimirsoft/leasehold/pkg/license"
@@ -147,7 +148,8 @@ func (d *Daemon) evaluateAll(ctx context.Context) ([]*adminv1.LicenseStatus, err
 	return all, err
 }
 
-// evaluateLicenses is evaluateAll that also returns the verified licenses by id.
+// evaluateLicenses is evaluateAll that also returns the verified licenses by id. It
+// refreshes the lease engine's view of the licenses as a side effect.
 func (d *Daemon) evaluateLicenses(ctx context.Context) ([]*adminv1.LicenseStatus, map[string]*license.License, error) {
 	installed, err := d.store.Licenses(ctx)
 	if err != nil {
@@ -163,6 +165,7 @@ func (d *Daemon) evaluateLicenses(ctx context.Context) ([]*adminv1.LicenseStatus
 	}
 	fp, err := d.fingerprint()
 	if err != nil {
+		d.setEntitlements(nil, "cannot read the host fingerprint: "+err.Error())
 		return nil, nil, err
 	}
 	current := fp.Hashed(d.cfg.Vendor)
@@ -192,6 +195,7 @@ func (d *Daemon) evaluateLicenses(ctx context.Context) ([]*adminv1.LicenseStatus
 	}
 
 	var out []*adminv1.LicenseStatus
+	var ents []leases.Entitlement
 	for _, il := range installed {
 		l, ok := verified[il.LicenseID]
 		if !ok {
@@ -199,8 +203,14 @@ func (d *Daemon) evaluateLicenses(ctx context.Context) ([]*adminv1.LicenseStatus
 				InactiveReason: fmt.Sprintf("does not verify: %v", verifyErr[il.LicenseID])})
 			continue
 		}
-		out = append(out, d.evaluate(l, supersededBy[il.LicenseID], fp, current, now))
+		st, problem := d.evaluate(l, supersededBy[il.LicenseID], fp, current, now)
+		out = append(out, st)
+		// Superseded licenses are left out entirely, so a denial never blames them.
+		if supersededBy[il.LicenseID] == "" {
+			ents = append(ents, leases.Entitlement{License: l, Inactive: problem})
+		}
 	}
+	d.setEntitlements(ents, "")
 	return out, verified, nil
 }
 
@@ -267,8 +277,10 @@ func componentSet(cs []license.HostComponent) string {
 	return strings.Join(slices.Compact(keys), ",")
 }
 
-// evaluate applies the runtime checks of design §6 to one verified license.
-func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fingerprint, current []license.HostComponent, now time.Time) *adminv1.LicenseStatus {
+// evaluate applies the runtime checks of design §6 to one verified license. It also
+// returns the problem apart from the time window (which the lease engine checks on
+// every request), empty if there's none.
+func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fingerprint, current []license.HostComponent, now time.Time) (*adminv1.LicenseStatus, string) {
 	h := l.Binding.HostID
 	m := hostid.Match(h, current)
 	st := &adminv1.LicenseStatus{
@@ -313,7 +325,9 @@ func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fi
 		if len(m.Missing) > 0 {
 			reason += fmt.Sprintf(" (changed: %s)", kindList(m.Missing))
 		}
-	default:
+	}
+	problem := reason
+	if reason == "" {
 		if err := l.CheckTime(now); err != nil {
 			reason = err.Error()
 		}
@@ -323,7 +337,7 @@ func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fi
 	if l.Renewal != nil {
 		st.Notes = append(st.Notes, "renewal certificates are not enforced yet (Phase 1 task 18)")
 	}
-	return st
+	return st, problem
 }
 
 func kindList(m map[string]int) string {
