@@ -1,0 +1,67 @@
+Dell PowerEdge rack server. NVMe boot disk, ext4 root on a partition.
+Two onboard NICs in an active-backup bond (eno2's current address is the bond's),
+plus docker0 and lo, which are virtual and must be ignored.
+Synthetic values in the layout of a real machine.
+-- proc/sys/kernel/osrelease --
+5.14.0-427.13.1.el9_4.x86_64
+-- proc/cpuinfo --
+processor	: 0
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge
+-- proc/self/mountinfo --
+1 0 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw,seclabel
+22 1 0:21 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+23 1 0:22 / /sys rw,nosuid,nodev,noexec,relatime shared:2 - sysfs sysfs rw
+40 1 259:1 / /boot/efi rw,relatime shared:28 - vfat /dev/nvme0n1p1 rw
+-- etc/machine-id --
+5f2c7d6e8a9b4c0d9e1f2a3b4c5d6e7f
+-- !sys/class/dmi/id/product_uuid --
+4c4c4544-0042-3510-8051-b4c04f4d3633
+-- !sys/class/dmi/id/product_serial --
+4B5QM63
+-- !sys/class/dmi/id/board_serial --
+.4B5QM63.CNFCP0012345678.
+-- sys/class/dmi/id/sys_vendor --
+Dell Inc.
+-- sys/class/dmi/id/product_name --
+PowerEdge R650
+-- sys/class/dmi/id/board_vendor --
+Dell Inc.
+-- sys/dev/block/259:2 -> ../../devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/nvme0n1p2 --
+-- sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/nvme0n1p2/partition --
+2
+-- sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/nvme0n1p2/dev --
+259:2
+-- sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/dev --
+259:0
+-- sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1/device -> ../../nvme0 --
+-- sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/serial --
+S4EWNX0R123456
+-- run/udev/data/b259:2 --
+S:disk/by-uuid/8c1e1d0a-5a3e-4a43-9a47-1f2b3c4d5e6f
+E:ID_FS_UUID=8c1e1d0a-5a3e-4a43-9a47-1f2b3c4d5e6f
+E:ID_FS_TYPE=ext4
+-- sys/class/net/lo -> ../../devices/virtual/net/lo --
+-- sys/devices/virtual/net/lo/address --
+00:00:00:00:00:00
+-- sys/class/net/docker0 -> ../../devices/virtual/net/docker0 --
+-- sys/devices/virtual/net/docker0/address --
+02:42:ac:11:00:01
+-- sys/class/net/bond0 -> ../../devices/virtual/net/bond0 --
+-- sys/devices/virtual/net/bond0/address --
+b4:96:91:aa:bb:01
+-- sys/class/net/eno1 -> ../../devices/pci0000:00/0000:00:1f.6/net/eno1 --
+-- sys/devices/pci0000:00/0000:00:1f.6/net/eno1/device -> ../../../0000:00:1f.6 --
+-- sys/devices/pci0000:00/0000:00:1f.6/net/eno1/address --
+b4:96:91:aa:bb:01
+-- sys/devices/pci0000:00/0000:00:1f.6/net/eno1/addr_assign_type --
+0
+-- sys/class/net/eno2 -> ../../devices/pci0000:00/0000:00:1f.7/net/eno2 --
+-- sys/devices/pci0000:00/0000:00:1f.7/net/eno2/device -> ../../../0000:00:1f.7 --
+-- sys/devices/pci0000:00/0000:00:1f.7/net/eno2/address --
+b4:96:91:aa:bb:01
+-- sys/devices/pci0000:00/0000:00:1f.7/net/eno2/addr_assign_type --
+3
+-- ethtool/eno1/permaddr --
+b4:96:91:aa:bb:01
+-- ethtool/eno2/permaddr --
+b4:96:91:aa:bb:02

@@ -1,0 +1,34 @@
+Hyper-V Gen 2 guest. The virtual SCSI disk has no serial. The root filesystem is btrfs,
+so mountinfo reports an anonymous device (0:xx) and the mount source names the real one.
+-- proc/sys/kernel/osrelease --
+6.12.0-1.fc41.x86_64
+-- proc/cpuinfo --
+flags		: fpu vme de pse tsc hypervisor
+-- proc/self/mountinfo --
+30 1 0:28 /root / rw,relatime shared:1 - btrfs /dev/sda3 rw,subvolid=256,subvol=/root
+-- etc/machine-id --
+ba5eba11ba5eba11ba5eba11ba5eba11
+-- !sys/class/dmi/id/product_uuid --
+1d2c3b4a-5e6f-7081-92a3-b4c5d6e7f809
+-- !sys/class/dmi/id/product_serial --
+1234-5678-9012-3456-7890-1234-56
+-- sys/class/dmi/id/sys_vendor --
+Microsoft Corporation
+-- sys/class/dmi/id/product_name --
+Virtual Machine
+-- sys/class/block/sda3 -> ../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/f8b3781a-1e82-4818-a1c3-63d806ec15bb/host0/target0:0:0/0:0:0:0/block/sda/sda3 --
+-- sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/f8b3781a-1e82-4818-a1c3-63d806ec15bb/host0/target0:0:0/0:0:0:0/block/sda/sda3/dev --
+8:3
+-- sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/f8b3781a-1e82-4818-a1c3-63d806ec15bb/host0/target0:0:0/0:0:0:0/block/sda/sda3/partition --
+3
+-- sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/f8b3781a-1e82-4818-a1c3-63d806ec15bb/host0/target0:0:0/0:0:0:0/block/sda/dev --
+8:0
+-- sys/dev/block/8:3 -> ../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/f8b3781a-1e82-4818-a1c3-63d806ec15bb/host0/target0:0:0/0:0:0:0/block/sda/sda3 --
+-- run/udev/data/b8:3 --
+E:ID_FS_UUID=7c6b5a49-3827-4165-8f4e-3d2c1b0a9f8e
+-- sys/class/net/eth0 -> ../../devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/7b2f0c4e-0d22-4b9a-9b8b-1a2b3c4d5e6f/net/eth0 --
+-- sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/7b2f0c4e-0d22-4b9a-9b8b-1a2b3c4d5e6f/net/eth0/device -> ../../../7b2f0c4e-0d22-4b9a-9b8b-1a2b3c4d5e6f --
+-- sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/7b2f0c4e-0d22-4b9a-9b8b-1a2b3c4d5e6f/net/eth0/address --
+00:15:5d:01:02:03
+-- sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/VMBUS:00/7b2f0c4e-0d22-4b9a-9b8b-1a2b3c4d5e6f/net/eth0/addr_assign_type --
+0

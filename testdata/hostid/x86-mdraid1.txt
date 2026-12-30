@@ -1,0 +1,40 @@
+Server with root on md RAID1 (md0) across sda1 and sdb1, ext4.
+Both member disks' serials count; together they contribute at most one disk's weight.
+Root files are unreadable in this capture's unprivileged run only.
+-- proc/self/mountinfo --
+25 1 9:0 / / rw,relatime shared:1 - ext4 /dev/md0 rw
+-- etc/machine-id --
+0f1e2d3c4b5a69788796a5b4c3d2e1f0
+-- !sys/class/dmi/id/product_uuid --
+7A3F1C2E-9B8D-4E6F-A1B2-C3D4E5F60718
+-- sys/class/dmi/id/sys_vendor --
+HPE
+-- sys/class/dmi/id/product_name --
+ProLiant DL360 Gen10
+-- sys/dev/block/9:0 -> ../../devices/virtual/block/md0 --
+-- sys/devices/virtual/block/md0/dev --
+9:0
+-- sys/devices/virtual/block/md0/slaves/sda1 -> ../../../../pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1 --
+-- sys/devices/virtual/block/md0/slaves/sdb1 -> ../../../../pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/sdb1 --
+-- sys/class/block/sda1 -> ../../devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1 --
+-- sys/class/block/sdb1 -> ../../devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/sdb1 --
+-- sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1/partition --
+1
+-- sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/dev --
+8:0
+-- sys/devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/sdb1/partition --
+1
+-- sys/devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/dev --
+8:16
+-- run/udev/data/b8:0 --
+E:ID_SERIAL_SHORT=WD-WCC4N1234567
+-- run/udev/data/b8:16 --
+E:ID_SERIAL_SHORT=WD-WCC4N7654321
+-- run/udev/data/b9:0 --
+E:ID_FS_UUID=3d2c1b0a-9f8e-4d7c-b6a5-f4e3d2c1b0a9
+-- sys/class/net/eno1 -> ../../devices/pci0000:00/0000:00:1c.0/0000:02:00.0/net/eno1 --
+-- sys/devices/pci0000:00/0000:00:1c.0/0000:02:00.0/net/eno1/device -> ../../../0000:02:00.0 --
+-- sys/devices/pci0000:00/0000:00:1c.0/0000:02:00.0/net/eno1/address --
+94:40:c9:00:11:22
+-- sys/devices/pci0000:00/0000:00:1c.0/0000:02:00.0/net/eno1/addr_assign_type --
+0

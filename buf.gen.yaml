@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Run via `make generate`; generated code is committed under gen/.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/mimirsoft/leasehold/gen
+plugins:
+  - local: protoc-gen-go
+    out: gen
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: gen
+    opt: paths=source_relative
+clean: true

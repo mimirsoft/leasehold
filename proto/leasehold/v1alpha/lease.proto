@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Leasehold client <-> leaseholdd protocol, v1alpha. See docs/design/phase1-server.md §5.
+//
+// Served with connect-go (ADR-0006): the same endpoint speaks gRPC, gRPC-Web, and the
+// Connect protocol (HTTP POST with JSON or binary protobuf bodies), over TLS 1.3 only.
+//
+// Signed artifacts (licenses, session certificates, lease tokens) are NOT protobuf
+// messages. They're canonical-JSON documents with detached Ed25519 signatures, carried
+// opaquely in SignedDocument, so their signatures don't depend on protobuf encoding and
+// every SDK verifies the exact bytes that were signed.
+
+syntax = "proto3";
+
+package leasehold.v1alpha;
+
+import "google/protobuf/timestamp.proto";
+
+// LeaseService is the API used by vendor applications through a Leasehold SDK.
+service LeaseService {
+  // GetServerInfo returns everything a client needs to verify this server before
+  // sending any client data: the installed licenses, the session certificates, and
+  // renewal certificates (§7 of the Phase 1 design).
+  rpc GetServerInfo(GetServerInfoRequest) returns (GetServerInfoResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Checkout requests seats for a feature. Denials are normal results, not errors.
+  rpc Checkout(CheckoutRequest) returns (CheckoutResponse);
+
+  // Heartbeat renews a lease before it expires.
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+
+  // Checkin returns a lease's seats to the pool.
+  rpc Checkin(CheckinRequest) returns (CheckinResponse);
+}
+
+// SignedDocument carries a canonical-JSON payload and its detached signature.
+// The signature covers a domain prefix plus payload; the prefix depends on the document
+// type (for example "leasehold-lease-v1" followed by a zero byte).
+message SignedDocument {
+  // Canonical JSON (RFC 8785) exactly as signed.
+  bytes payload = 1;
+  // Signature algorithm: "ed25519" or "ecdsa-p256".
+  string alg = 2;
+  // Identifies the signing key within its context (for example the session key id).
+  string key_id = 3;
+  // Raw signature bytes.
+  bytes signature = 4;
+}
+
+// ChainPosition is a position in the server's hash-chained event log (§8.2).
+message ChainPosition {
+  uint64 seq = 1;
+  // SHA-256 head at seq.
+  bytes head = 2;
+}
+
+message GetServerInfoRequest {}
+
+message GetServerInfoResponse {
+  // Installed license files, each as the complete armored text of one or more blocks.
+  repeated bytes licenses = 1;
+  // Session certificate currently used to sign lease tokens.
+  SignedDocument session_certificate = 2;
+  // Previous session certificate, still valid for tokens issued before the last rotation.
+  SignedDocument previous_session_certificate = 3;
+  // Current renewal certificate for each license that requires renewal.
+  repeated SignedDocument renewal_certificates = 4;
+  // Server's clock, so clients can detect skew.
+  google.protobuf.Timestamp server_time = 5;
+  // Current head of the event chain (informational; evidence comes from signed tokens).
+  ChainPosition chain_head = 6;
+  // leaseholdd version string.
+  string server_version = 7;
+}
+
+// ClientInfo identifies the process holding a lease. It is sent to the customer's own
+// server only and shown to its administrators.
+message ClientInfo {
+  // Username as reported by the client. Not authenticated (see dup_group trust note).
+  string user = 1;
+  // Hostname as reported by the client. Seat grouping uses the server-observed address.
+  string host = 2;
+  uint32 pid = 3;
+  // Vendor application version.
+  string app_version = 4;
+}
+
+message CheckoutRequest {
+  string vendor = 1;
+  string product = 2;
+  string feature = 3;
+  // Product version, checked against the feature's version_max. Empty skips the check.
+  string version = 4;
+  // Seats requested; 0 is treated as 1.
+  uint32 count = 5;
+  // Random value chosen by the client; echoed in the signed token (replay protection).
+  bytes client_nonce = 6;
+  ClientInfo client = 7;
+  // Most recent lease token this client received from this server instance, presented
+  // as fork/rollback evidence (§8.2). Empty on first contact.
+  SignedDocument last_token = 8;
+  // Client's clock, for skew detection (§9).
+  google.protobuf.Timestamp client_time = 9;
+}
+
+// DenialReason explains why seats were not granted.
+enum DenialReason {
+  DENIAL_REASON_UNSPECIFIED = 0;
+  // The feature isn't in any active license.
+  DENIAL_REASON_NO_SUCH_FEATURE = 1;
+  // All seats are taken.
+  DENIAL_REASON_ALL_SEATS_IN_USE = 2;
+  // The requested product version is newer than version_max.
+  DENIAL_REASON_VERSION_NOT_COVERED = 3;
+  // The license or feature has expired.
+  DENIAL_REASON_EXPIRED = 4;
+  // The license is installed but inactive (host mismatch, clock tampering, lapsed
+  // renewal, or an integrity violation under on_fork: deny). See Denial.detail.
+  DENIAL_REASON_LICENSE_INACTIVE = 5;
+  // The lease was revoked by an administrator (heartbeat only).
+  DENIAL_REASON_REVOKED = 6;
+  // The lease expired before this heartbeat arrived (heartbeat only).
+  DENIAL_REASON_LEASE_EXPIRED = 7;
+}
+
+// SeatHolder describes a current lease, so applications can tell users who holds seats.
+message SeatHolder {
+  string user = 1;
+  string host = 2;
+  google.protobuf.Timestamp since = 3;
+}
+
+message Denial {
+  DenialReason reason = 1;
+  // Human-readable detail, for example the inactive reason.
+  string detail = 2;
+  // Current holders, populated for DENIAL_REASON_ALL_SEATS_IN_USE.
+  repeated SeatHolder holders = 3;
+}
+
+message CheckoutResponse {
+  oneof result {
+    // Granted: a lease token signed by the current session key.
+    SignedDocument lease_token = 1;
+    Denial denial = 2;
+  }
+}
+
+message HeartbeatRequest {
+  string lease_id = 1;
+  // Must equal the nonce from the original Checkout.
+  bytes client_nonce = 2;
+}
+
+message HeartbeatResponse {
+  oneof result {
+    // Renewed lease token with a later expires_at.
+    SignedDocument lease_token = 1;
+    Denial denial = 2;
+  }
+}
+
+message CheckinRequest {
+  string lease_id = 1;
+  bytes client_nonce = 2;
+}
+
+message CheckinResponse {}

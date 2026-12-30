@@ -1,0 +1,39 @@
+AWS EC2 Nitro instance (m6i.large). The EBS root volume's NVMe serial is the volume ID.
+ENA network interfaces use locally administered MACs (0a:...), which are discarded,
+so this host has no mac components. Cloud instance identity (Phase 3) will fill the gap.
+-- proc/sys/kernel/osrelease --
+6.1.115-126.197.amzn2023.x86_64
+-- proc/cpuinfo --
+flags		: fpu vme de pse tsc hypervisor
+-- proc/self/mountinfo --
+22 1 259:1 / / rw,noatime shared:1 - xfs /dev/nvme0n1p1 rw
+-- etc/machine-id --
+ec2ec2ec2ec2ec2ec2ec2ec2ec2ec2ec
+-- !sys/class/dmi/id/product_uuid --
+ec2f1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b
+-- !sys/class/dmi/id/product_serial --
+ec2f1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b
+-- sys/class/dmi/id/sys_vendor --
+Amazon EC2
+-- sys/class/dmi/id/product_name --
+m6i.large
+-- sys/class/dmi/id/board_vendor --
+Amazon EC2
+-- sys/dev/block/259:1 -> ../../devices/pci0000:00/0000:00:04.0/nvme/nvme0/nvme0n1/nvme0n1p1 --
+-- sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0/nvme0n1/nvme0n1p1/partition --
+1
+-- sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0/nvme0n1/dev --
+259:0
+-- sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0/nvme0n1/device -> ../../nvme0 --
+-- sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0/serial --
+vol0123456789abcdef0
+-- run/udev/data/b259:1 --
+E:ID_FS_UUID=aa11bb22-cc33-4d44-8e55-ff6677889900
+-- sys/class/net/ens5 -> ../../devices/pci0000:00/0000:00:05.0/net/ens5 --
+-- sys/devices/pci0000:00/0000:00:05.0/net/ens5/device -> ../../../0000:00:05.0 --
+-- sys/devices/pci0000:00/0000:00:05.0/net/ens5/address --
+0a:1b:2c:3d:4e:5f
+-- sys/devices/pci0000:00/0000:00:05.0/net/ens5/addr_assign_type --
+0
+-- ethtool/ens5/permaddr --
+0a:1b:2c:3d:4e:5f

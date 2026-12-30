@@ -1,0 +1,27 @@
+Raspberry Pi 4 (arm64): no SMBIOS, so the system serial comes from the device tree.
+Root on the SD card (mmcblk0p2); the card's CID serial is a sysfs attribute.
+The Ethernet driver doesn't support ETHTOOL_GPERMADDR, so the permanent address comes
+from sysfs (addr_assign_type 0).
+-- proc/sys/kernel/osrelease --
+6.6.51+rpt-rpi-v8
+-- proc/self/mountinfo --
+22 1 179:2 / / rw,noatime shared:1 - ext4 /dev/mmcblk0p2 rw
+-- proc/device-tree/serial-number --
+10000000a1b2c3d4
+-- etc/machine-id --
+9e8d7c6b5a4938271605f4e3d2c1b0a9
+-- sys/dev/block/179:2 -> ../../devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/mmcblk0p2 --
+-- sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/mmcblk0p2/partition --
+2
+-- sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/dev --
+179:0
+-- sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/device -> ../../../mmc0:aaaa --
+-- sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:aaaa/serial --
+0x1a2b3c4d
+-- dev/disk/by-uuid/45b0969e-9b1a-4a2f-8d3c-1e2f3a4b5c6d -> ../../mmcblk0p2 --
+-- sys/class/net/eth0 -> ../../devices/platform/scb/fd580000.ethernet/net/eth0 --
+-- sys/devices/platform/scb/fd580000.ethernet/net/eth0/device -> ../../../fd580000.ethernet --
+-- sys/devices/platform/scb/fd580000.ethernet/net/eth0/address --
+dc:a6:32:01:02:03
+-- sys/devices/platform/scb/fd580000.ethernet/net/eth0/addr_assign_type --
+0
