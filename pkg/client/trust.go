@@ -2,6 +2,11 @@
 
 // Package client is the Go SDK for talking to leaseholdd (docs/design/phase1-server.md §7).
 //
+// Applications use New and Client.Checkout: the SDK finds the servers, verifies them,
+// renews leases in the background, and reports a lease it can't keep through
+// Lease.Lost. Dial and Conn are the verified, pinned connection underneath, for callers
+// that speak the protocol themselves.
+//
 // The SDK trusts only the vendor public keys compiled into the application:
 //
 //	vendor key → license → instance key → session certificate → TLS key
@@ -19,6 +24,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -54,13 +60,33 @@ var ErrUntrusted = errors.New("leasehold: server is not trusted")
 // only produce one by malfunctioning, so callers should treat it like ErrUntrusted.
 var ErrBadToken = errors.New("leasehold: lease token rejected")
 
-// Config is what an application compiles in.
+// Config is what an application compiles in. Dial uses only the trust settings (Vendor
+// through TransportOptions); New uses all of them.
 type Config struct {
 	// Vendor is the vendor id the licenses must name.
 	Vendor string
 	// VendorKeys are the vendor public keys ("lhpub1:...") licenses must be signed with:
 	// normally one, the key of this customer's build (ADR-0007).
 	VendorKeys []string
+	// Product is the product to check out features of (New requires it).
+	Product string
+	// ProductVersion is checked against each feature's version_max; empty skips it.
+	ProductVersion string
+	// Servers are "host:port" addresses, tried in order. Empty means discovery:
+	// $LEASEHOLD_<VENDOR>_SERVER, $LEASEHOLD_SERVER, /etc/leasehold/<vendor>/client.conf,
+	// then DNS SRV _leasehold-<vendor>._tcp (design §7).
+	Servers []string
+	// DefaultPort is used for addresses without a port; zero means DefaultPort.
+	DefaultPort int
+	// AppVersion, User and Host describe this process to the server's administrators.
+	// User and Host default to the OS user name and host name.
+	AppVersion, User, Host string
+	// StateDir holds the last lease token of each server, presented as evidence with
+	// the next checkout (design §8.2). Empty means $XDG_STATE_HOME/leasehold/<vendor>
+	// (or the platform's equivalent); "off" disables it.
+	StateDir string
+	// Logger receives renewal failures and similar events; nil discards them.
+	Logger *slog.Logger
 	// MaxClockSkew bounds the clock difference to tolerate when checking session
 	// certificates. Zero means DefaultMaxClockSkew.
 	MaxClockSkew time.Duration
@@ -234,8 +260,8 @@ func docFromProto(d *leasev1.SignedDocument) *sigdoc.Document {
 	return &sigdoc.Document{Payload: d.GetPayload(), Alg: d.GetAlg(), KeyID: d.GetKeyId(), Signature: d.GetSignature()}
 }
 
-// Client is a verified, pinned connection to one leaseholdd.
-type Client struct {
+// Conn is a verified, pinned connection to one leaseholdd (the layer under Client).
+type Conn struct {
 	addr string
 	cfg  Config
 	v    *verifier
@@ -266,15 +292,15 @@ func tls13(verify func(tls.ConnectionState) error) *tls.Config {
 	}
 }
 
-// Dial verifies the server at addr ("host:port") and returns a client whose
+// Dial verifies the server at addr ("host:port") and returns a connection whose
 // connections are pinned to it. It sends nothing but GetServerInfo before the server
 // has proven itself.
-func Dial(ctx context.Context, addr string, cfg Config) (*Client, error) {
+func Dial(ctx context.Context, addr string, cfg Config) (*Conn, error) {
 	v, err := newVerifier(cfg)
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{addr: addr, cfg: cfg, v: v, now: cfg.Now}
+	c := &Conn{addr: addr, cfg: cfg, v: v, now: cfg.Now}
 	if c.now == nil {
 		c.now = time.Now
 	}
@@ -301,7 +327,7 @@ func Dial(ctx context.Context, addr string, cfg Config) (*Client, error) {
 
 // refresh fetches and verifies the server information. Unless forced, it does nothing
 // if the last on-demand refresh was less than minRefreshInterval ago.
-func (c *Client) refresh(ctx context.Context, force bool) error {
+func (c *Conn) refresh(ctx context.Context, force bool) error {
 	c.refreshMu.Lock()
 	defer c.refreshMu.Unlock()
 	if !force {
@@ -327,7 +353,7 @@ func (c *Client) refresh(ctx context.Context, force bool) error {
 	return nil
 }
 
-func (c *Client) pinnedKey(spki string) bool {
+func (c *Conn) pinnedKey(spki string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.pinSet[spki]
@@ -337,7 +363,7 @@ func (c *Client) pinnedKey(spki string) bool {
 // known certificate names usually means the server rotated its session; the client
 // re-fetches the certificates once and checks again. Either way, an unverified
 // connection is closed before the request is written.
-func (c *Client) verifyConnection(cs tls.ConnectionState) error {
+func (c *Conn) verifyConnection(cs tls.ConnectionState) error {
 	if cs.Version != tls.VersionTLS13 || len(cs.PeerCertificates) == 0 {
 		return untrusted("not a TLS 1.3 connection with a server key")
 	}
@@ -360,7 +386,7 @@ func (c *Client) verifyConnection(cs tls.ConnectionState) error {
 }
 
 // Server returns what the server last proved about itself.
-func (c *Client) Server() *Server {
+func (c *Conn) Server() *Server {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.server
@@ -368,14 +394,14 @@ func (c *Client) Server() *Server {
 
 // LeaseService returns the pinned API client. Every call it makes goes over a
 // connection verified by verifyConnection.
-func (c *Client) LeaseService() leaseholdv1alphaconnect.LeaseServiceClient { return c.pinned }
+func (c *Conn) LeaseService() leaseholdv1alphaconnect.LeaseServiceClient { return c.pinned }
 
 // CloseIdleConnections drops idle pinned connections, so the next call handshakes
 // again (and picks up the server's current TLS key).
-func (c *Client) CloseIdleConnections() { c.pinnedTr.CloseIdleConnections() }
+func (c *Conn) CloseIdleConnections() { c.pinnedTr.CloseIdleConnections() }
 
 // Close releases the client's connections.
-func (c *Client) Close() {
+func (c *Conn) Close() {
 	c.pinnedTr.CloseIdleConnections()
 	c.bootHTTP.CloseIdleConnections()
 }
@@ -397,7 +423,7 @@ type Grant struct {
 }
 
 // VerifyToken checks a lease token from Checkout or Heartbeat (design §7 step 5).
-func (c *Client) VerifyToken(ctx context.Context, doc *leasev1.SignedDocument, want Expect) (*Grant, error) {
+func (c *Conn) VerifyToken(ctx context.Context, doc *leasev1.SignedDocument, want Expect) (*Grant, error) {
 	if doc == nil {
 		return nil, fmt.Errorf("%w: no token", ErrBadToken)
 	}

@@ -87,7 +87,7 @@ docs/             plan, features, ADRs, specs
 - [x] One-license-one-server: host binding, hash-chained event log, fork/rollback detection via client witnesses, signed LAN beacon, `on_fork: deny`, `lhctl integrity [ack]`
 - [x] Clock-rollback detection (verified time from a persisted high-water mark and the monotonic clock, file-time and license evidence, client-clock warnings, `CLOCK_TAMPERED`)
 - [ ] Short-lived license validity + renewal certificates ([design/license-renewal.md](design/license-renewal.md)): renewal key per customer, `lhctl renewal-request`, `lh-vendor renew`, server + SDK enforcement, expiry alerts
-- [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors
+- [x] Go SDK (`pkg/client`): discovery, checkout/heartbeat/checkin, `Lost()`, typed errors, evidence state cache
 - [ ] `lhctl status | licenses | leases | revoke | activation-request | install | hostid | integrity`
 - [ ] Prometheus metrics, JSON logs; hardened systemd unit, deb/rpm
 - [ ] Before release: check port 7470 against the IANA registry and apply for registration; claim a Prometheus default port

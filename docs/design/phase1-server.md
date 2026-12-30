@@ -407,6 +407,44 @@ Because each vendor runs its own daemon (ADR-0008), discovery is per vendor.
 
 With several servers listed, the SDK tries them in order.
 
+**As implemented (task 12, `pkg/client`):**
+- **`client.New`** checks the configuration and touches no network. **`Checkout`** runs
+  discovery once, in the order above. The first source that names any server wins;
+  addresses without a port get 7470 (`Config.DefaultPort`). `client.conf` holds
+  `server host[:port]` lines; other keys are ignored, for later versions. A missing SRV
+  record isn't an error. Discovery needs no trust of its own: whatever it returns gets
+  only a `GetServerInfo` until it proves itself (task 10).
+- **Servers are tried in order.** A server that is unreachable or untrusted is skipped.
+  A refusal also moves on to the next server, since another may have free seats. If
+  all refuse, the first refusal is returned. If none can be used, the error wraps
+  `ErrNoServer` and each server's failure, so `errors.Is(err, ErrUntrusted)` still works.
+- **Typed errors:** `*DeniedError` carries the reason, the detail and the seat holders.
+  It matches `ErrDenied` plus `ErrNoSuchFeature`, `ErrAllSeatsInUse`,
+  `ErrVersionNotCovered`, `ErrExpired`, `ErrLicenseInactive`, `ErrRevoked` or
+  `ErrLeaseExpired`.
+- **Each checkout** sends a fresh 32-byte nonce and the local `client_time` (§9). It also
+  sends the user, host, pid and app version (OS defaults, overridable), plus the
+  evidence below.
+- **Renewal:** a `Lease` heartbeats at the token's `heartbeat_interval`. After a failure
+  it retries every sixth of the interval (at least 1 s), up to the lease's expiry. The
+  expiry is converted from the server's clock to a local monotonic deadline. `Lost()`
+  closes at that deadline, or at once when the server says the lease no longer exists
+  (`REVOKED`, `LEASE_EXPIRED`), since retrying can't help then. Other refusals
+  (`LICENSE_INACTIVE` while a clock is corrected, say) are retried, because they may
+  clear. `Err()` wraps `ErrLeaseLost` and the cause. `Release()` stops renewing and
+  checks the seats in; it never closes `Lost()`. `Client.Close()` releases everything.
+- **A server restart** costs nothing: renewals reconnect, the pin check picks up the new
+  session's TLS key, and tokens from the new session key verify.
+- **State cache:** after every grant and renewal, the token and the certificate that
+  signed it are written atomically (mode 0600, directory 0700). They go in
+  `evidence-<instance key id>.json` under `Config.StateDir`. That defaults to
+  `$XDG_STATE_HOME/leasehold/<vendor>`, else `~/.local/state/...`, or `%LocalAppData%`
+  on Windows; `"off"` disables it. The next checkout to a server with that instance key
+  presents them as evidence (§8.2). Keying by instance key is what catches a clone,
+  which has the same key as the original. Licenses aren't cached, because each
+  connection verifies them afresh from `GetServerInfo`.
+- **Portable:** the SDK builds for Linux, macOS and Windows (checked with `GOOS`).
+
 The SDK contains only networking and crypto, with no host-fingerprint code, so it compiles
 for any OS Go supports. Only `leaseholdd` must run on Linux.
 
@@ -665,15 +703,17 @@ Code generation uses `buf`, which gets added to the dev image.
 ```go
 c, err := client.New(client.Config{
     Vendor: "acme", Product: "solver",
-    TrustedKeys:    []string{acmePub},   // embedded "lhpub1:…"
+    VendorKeys:     []string{acmePub},   // embedded "lhpub1:…"
     ProductVersion: "2027.03",
-    // Servers: optional; otherwise $LEASEHOLD_SERVER, client.conf, DNS SRV
+    // Servers: optional; otherwise $LEASEHOLD_ACME_SERVER, $LEASEHOLD_SERVER, client.conf, DNS SRV
 })
+defer c.Close()
 lease, err := c.Checkout(ctx, "solver-pro")      // typed errors: ErrAllSeatsInUse, ErrNoSuchFeature, ...
-if err != nil { /* tell the user who holds seats: errors.As(err, &client.DeniedError{}) */ }
+var denied *client.DeniedError
+if errors.As(err, &denied) { /* tell the user who holds seats: denied.Holders */ }
 defer lease.Release()
 
-go func() { <-lease.Lost(); saveAndExit() }()    // renewal failed past expiry
+go func() { <-lease.Lost(); saveAndExit(lease.Err()) }() // renewal failed past expiry, or revoked
 fmt.Println(lease.Attributes()["max_cores"])
 ```
 

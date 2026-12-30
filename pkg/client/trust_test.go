@@ -15,6 +15,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -87,6 +88,16 @@ type fakeServer struct {
 	mutateInfo  func(*leasev1.GetServerInfoResponse)
 	checkouts   atomic.Int32 // Checkout requests that reached the handler
 	srv         *httptest.Server
+
+	// For the Client tests (client_test.go).
+	ttl          time.Duration                                                       // token lifetime; zero means 5 minutes
+	hbInterval   int                                                                 // heartbeat seconds; zero means 60
+	denyCheckout *leasev1.Denial                                                     // set: refuse checkouts with it
+	heartbeat    func(*leasev1.HeartbeatRequest) (*leasev1.HeartbeatResponse, error) // set: answer heartbeats with it
+	lastCheckout *leasev1.CheckoutRequest
+	leaseSeq     int
+	heartbeats   atomic.Int32
+	checkins     []string // lease ids checked in
 }
 
 func newFakeServer(t *testing.T) *fakeServer {
@@ -206,12 +217,33 @@ func (h *fakeHandler) Checkout(_ context.Context, req *leasev1.CheckoutRequest) 
 	f.checkouts.Add(1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lastCheckout = req
+	if f.denyCheckout != nil {
+		return &leasev1.CheckoutResponse{Result: &leasev1.CheckoutResponse_Denial{Denial: f.denyCheckout}}, nil
+	}
+	f.leaseSeq++
+	doc, err := f.issue(fmt.Sprintf("01JG%022d", f.leaseSeq-1), req.GetVendor(), req.GetProduct(), req.GetFeature(), req.GetClientNonce())
+	if err != nil {
+		return nil, err
+	}
+	return &leasev1.CheckoutResponse{Result: &leasev1.CheckoutResponse_LeaseToken{LeaseToken: toProto(doc)}}, nil
+}
+
+// issue signs a token; f.mu must be held.
+func (f *fakeServer) issue(leaseID, vendor, product, feature string, nonce []byte) (*sigdoc.Document, error) {
 	issued := t0.Add(time.Hour)
-	tok := &lease.Token{FormatVersion: lease.FormatVersion, LeaseID: "01JG0000000000000000000000", LicenseID: f.licenseID,
-		Vendor: req.GetVendor(), Product: req.GetProduct(), Feature: req.GetFeature(), Count: 1,
-		ClientNonce: lease.EncodeNonce(req.GetClientNonce()), IssuedAt: license.NewTime(issued),
-		ExpiresAt: license.NewTime(issued.Add(5 * time.Minute)), HeartbeatInterval: 60,
-		SessionKeyID: f.cur.cert.SessionKey.ID(), Chain: lease.NewChainPosition(1, [32]byte{1})}
+	ttl, hb := f.ttl, f.hbInterval
+	if ttl == 0 {
+		ttl = 5 * time.Minute
+	}
+	if hb == 0 {
+		hb = 60
+	}
+	tok := &lease.Token{FormatVersion: lease.FormatVersion, LeaseID: leaseID, LicenseID: f.licenseID,
+		Vendor: vendor, Product: product, Feature: feature, Count: 1,
+		ClientNonce: lease.EncodeNonce(nonce), IssuedAt: license.NewTime(issued),
+		ExpiresAt: license.NewTime(issued.Add(ttl)), HeartbeatInterval: hb,
+		SessionKeyID: f.cur.cert.SessionKey.ID(), Chain: lease.NewChainPosition(uint64(f.leaseSeq), [32]byte{byte(f.leaseSeq)})} //nolint:gosec // small
 	signer := f.cur.priv
 	if f.mutateToken != nil {
 		f.mutateToken(tok)
@@ -219,11 +251,7 @@ func (h *fakeHandler) Checkout(_ context.Context, req *leasev1.CheckoutRequest) 
 			signer = f.prev.priv
 		}
 	}
-	doc, err := lease.Issue(tok, signer)
-	if err != nil {
-		return nil, err
-	}
-	return &leasev1.CheckoutResponse{Result: &leasev1.CheckoutResponse_LeaseToken{LeaseToken: toProto(doc)}}, nil
+	return lease.Issue(tok, signer)
 }
 
 var nonce = []byte("0123456789abcdef")
@@ -235,7 +263,7 @@ func checkoutReq() *leasev1.CheckoutRequest {
 
 var want = Expect{Product: "solver", Feature: "solver-pro", Nonce: nonce}
 
-func dial(t *testing.T, f *fakeServer, cfg Config) *Client {
+func dial(t *testing.T, f *fakeServer, cfg Config) *Conn {
 	t.Helper()
 	c, err := Dial(context.Background(), f.addr(), cfg)
 	if err != nil {
@@ -245,7 +273,7 @@ func dial(t *testing.T, f *fakeServer, cfg Config) *Client {
 	return c
 }
 
-func checkout(t *testing.T, c *Client) *Grant {
+func checkout(t *testing.T, c *Conn) *Grant {
 	t.Helper()
 	resp, err := c.LeaseService().Checkout(context.Background(), checkoutReq())
 	if err != nil {
