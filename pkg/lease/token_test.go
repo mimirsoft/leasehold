@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mimirsoft/leasehold/pkg/license"
+	"github.com/mimirsoft/leasehold/pkg/session"
 	"github.com/mimirsoft/leasehold/pkg/sigdoc"
 )
 
@@ -22,6 +23,7 @@ func sample(keyID string) *Token {
 		ClientNonce: EncodeNonce([]byte("0123456789abcdef")),
 		IssuedAt:    license.NewTime(now), ExpiresAt: license.NewTime(now.Add(5 * time.Minute)),
 		HeartbeatInterval: 60, SessionKeyID: keyID,
+		Chain: NewChainPosition(7, [32]byte{1, 2, 3}),
 	}
 }
 
@@ -70,11 +72,71 @@ func TestIssueRejectsInvalid(t *testing.T) {
 		"expired window": func(t *Token) { t.ExpiresAt = t.IssuedAt },
 		"no heartbeat":   func(t *Token) { t.HeartbeatInterval = 0 },
 		"format":         func(t *Token) { t.FormatVersion = 2 },
+		"no chain":       func(t *Token) { t.Chain = ChainPosition{} },
+		"short head":     func(t *Token) { t.Chain.Head = "AAAA" },
 	} {
 		tok := sample("k")
 		mutate(tok)
 		if _, err := Issue(tok, priv); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// issueChain makes an instance key, a session certificate, and a token signed by it.
+func issueChain(t *testing.T) (license.PublicKey, *sigdoc.Document, *sigdoc.Document) {
+	t.Helper()
+	instPub, instPriv, _ := ed25519.GenerateKey(rand.Reader)
+	sessPub, sessPriv, _ := ed25519.GenerateKey(rand.Reader)
+	inst := license.Ed25519Key(instPub)
+	nb := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	certDoc, err := session.Issue(&session.Certificate{
+		FormatVersion: session.FormatVersion, Vendor: "acme", InstanceKeyID: inst.ID(),
+		SessionKey: license.Ed25519Key(sessPub), TLSSPKISHA256: EncodeNonce(make([]byte, 32)),
+		NotBefore: license.NewTime(nb), NotAfter: license.NewTime(nb.Add(24 * time.Hour)),
+		BootNonce: "AAAAAAAAAAAAAAAAAAAAAA", ChainSeq: 3,
+	}, instPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokDoc, err := Issue(sample(license.Ed25519Key(sessPub).ID()), sessPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inst, certDoc, tokDoc
+}
+
+func TestVerifyEvidence(t *testing.T) {
+	inst, certDoc, tokDoc := issueChain(t)
+	// Long after both expired, the pair is still evidence.
+	ev, err := VerifyEvidence(certDoc, tokDoc, inst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Token.Chain.Seq != 7 || ev.Certificate.BootNonce != "AAAAAAAAAAAAAAAAAAAAAA" {
+		t.Errorf("evidence: %+v", ev)
+	}
+
+	otherInst, otherCert, otherTok := issueChain(t)
+	cases := map[string]struct {
+		cert, tok *sigdoc.Document
+		key       license.PublicKey
+	}{
+		"another instance's pair":          {otherCert, otherTok, inst},
+		"token from another session":       {certDoc, otherTok, inst},
+		"certificate of another instance":  {otherCert, tokDoc, inst},
+		"right pair, wrong instance key":   {certDoc, tokDoc, otherInst},
+		"certificate presented as a token": {certDoc, certDoc, inst},
+	}
+	for name, c := range cases {
+		if _, err := VerifyEvidence(c.cert, c.tok, c.key); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	tampered := *tokDoc
+	tampered.Payload = append([]byte(nil), tokDoc.Payload...)
+	tampered.Payload[len(tampered.Payload)-3] ^= 1
+	if _, err := VerifyEvidence(certDoc, &tampered, inst); err == nil {
+		t.Error("accepted a tampered token")
 	}
 }

@@ -35,6 +35,8 @@ Commands:
                                             verify and install a license; the reference build
                                             needs the vendor key on the first install
   licenses                                  installed licenses and whether each is active
+  integrity                                 fork, rollback and clone findings; verifies the event chain
+  integrity ack --reason "<why>"            record an explanation for the unacknowledged findings
   version
 
 With one leaseholdd running, --vendor can be omitted.
@@ -74,6 +76,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"activation-request": c.activationRequest,
 		"install":            c.install,
 		"licenses":           c.licenses,
+		"integrity":          c.integrity,
 	}
 	f, ok := commands[cmd]
 	if !ok {
@@ -151,6 +154,16 @@ func (c *cli) status(args []string) error {
 	fmt.Fprintf(tw, "client API:\t%s\n", listen)
 	fmt.Fprintf(tw, "licenses installed:\t%s\n", licenses)
 	fmt.Fprintf(tw, "leases active:\t%d\n", st.GetLeasesActive())
+	integrity := "ok, no findings"
+	if n := st.GetIntegrityViolations(); n > 0 {
+		integrity = fmt.Sprintf("%d findings, %d unacknowledged (see lhctl integrity)", n, st.GetIntegrityUnacknowledged())
+		if st.GetIntegrityUnacknowledged() > 0 {
+			integrity = "WARNING: " + integrity
+		}
+	}
+	fmt.Fprintf(tw, "integrity:\t%s\n", integrity)
+	fmt.Fprintf(tw, "event chain:\t%d events\n", st.GetChainSeq())
+	fmt.Fprintf(tw, "LAN beacon:\t%s\n", st.GetBeacon())
 	fmt.Fprintf(tw, "data dir:\t%s (schema %d)\n", st.GetDataDir(), st.GetSchemaVersion())
 	return tw.Flush()
 }
@@ -299,5 +312,59 @@ func (c *cli) licenses(args []string) error {
 			}
 		}
 	}
+	return nil
+}
+
+func (c *cli) integrity(args []string) error {
+	if len(args) > 0 && args[0] == "ack" {
+		return c.integrityAck(args[1:])
+	}
+	if err := noArgs("integrity", args); err != nil {
+		return err
+	}
+	cx, cancel := ctx()
+	defer cancel()
+	resp, err := c.client.ListIntegrity(cx, &adminv1.ListIntegrityRequest{})
+	if err != nil {
+		return err
+	}
+	chain := fmt.Sprintf("event chain: %d events, head %x", resp.GetChainSeq(), resp.GetChainHead())
+	if p := resp.GetChainProblem(); p != "" {
+		chain += "; DOES NOT VERIFY: " + p
+	} else {
+		chain += ", verifies"
+	}
+	fmt.Fprintln(c.stdout, chain)
+	if len(resp.GetEvents()) == 0 {
+		fmt.Fprintln(c.stdout, "No fork, rollback or clone findings.")
+		return nil
+	}
+	for _, e := range resp.GetEvents() {
+		fmt.Fprintf(c.stdout, "\n#%d %s, detected %s (chain event %d)\n  %s\n", e.GetId(), strings.ToUpper(e.GetKind()),
+			e.GetDetectedAt().AsTime().Format(time.RFC3339), e.GetChainSeq(), e.GetDetail())
+		if e.GetAckedAt() != nil {
+			fmt.Fprintf(c.stdout, "  acknowledged %s: %s\n", e.GetAckedAt().AsTime().Format(time.RFC3339), e.GetAckReason())
+		} else {
+			fmt.Fprintln(c.stdout, "  not acknowledged: if this is expected (a restored backup, a DR copy), run lhctl integrity ack --reason \"...\"")
+		}
+	}
+	return nil
+}
+
+func (c *cli) integrityAck(args []string) error {
+	fl := flag.NewFlagSet("integrity ack", flag.ContinueOnError)
+	fl.SetOutput(io.Discard)
+	reason := fl.String("reason", "", "why the findings are expected; recorded for the vendor")
+	if err := fl.Parse(args); err != nil || fl.NArg() != 0 || *reason == "" {
+		return errors.New(`usage: lhctl integrity ack --reason "<why>"`)
+	}
+	cx, cancel := ctx()
+	defer cancel()
+	resp, err := c.client.AckIntegrity(cx, &adminv1.AckIntegrityRequest{Reason: *reason})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(c.stdout, "Acknowledged %d finding(s); the acknowledgment is recorded in the event chain.\n", len(resp.GetAcknowledged()))
+	fmt.Fprintln(c.stdout, "Licenses with on_fork: deny stay inactive until the vendor issues a new license.")
 	return nil
 }

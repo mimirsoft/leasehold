@@ -244,7 +244,7 @@ Default port: set per vendor build (`DEFAULT_PORT`); the reference build uses TC
 | RPC | Request | Response |
 |-----|---------|----------|
 | `GetServerInfo` | — | installed licenses (signed files), current and previous session certificates, server time, chain head |
-| `Checkout` | vendor, product, feature, version, count, client nonce, client info (user, host, pid, app version), the most recent lease token received from this instance (§8.2) | `LeaseToken` or a typed denial (`NO_SUCH_FEATURE`, `ALL_SEATS_IN_USE`, `VERSION_NOT_COVERED`, `EXPIRED`, `HOST_MISMATCH`, …) |
+| `Checkout` | vendor, product, feature, version, count, client nonce, client info (user, host, pid, app version), the most recent lease token received from this instance and the session certificate that signed it (§8.2) | `LeaseToken` or a typed denial (`NO_SUCH_FEATURE`, `ALL_SEATS_IN_USE`, `VERSION_NOT_COVERED`, `EXPIRED`, `HOST_MISMATCH`, …) |
 | `Heartbeat` | lease ID, client nonce | renewed `LeaseToken` |
 | `Checkin` | lease ID | — |
 
@@ -257,11 +257,21 @@ with domain prefix `"leasehold-lease-v1" 0x00`. The token names its `session_key
 the client knows which session certificate verifies it:
 
 ```json
-{ "lease_id": "01JG…", "license_id": "01JF…", "vendor": "acme", "product": "solver",
-  "feature": "solver-pro", "count": 1, "attributes": { "max_cores": "64" },
-  "client_nonce": "r4nd…", "issued_at": "…Z", "expires_at": "…Z",
+{ "format_version": 1, "lease_id": "01JG…", "license_id": "01JF…", "vendor": "acme",
+  "product": "solver", "feature": "solver-pro", "count": 1,
+  "attributes": { "max_cores": "64" }, "client_nonce": "r4nd…",
+  "issued_at": "…Z", "expires_at": "…Z", "heartbeat_interval": 60,
   "session_key_id": "…", "chain": { "seq": 18342, "head": "b64url…" } }
 ```
+
+`chain` is the event-chain position when the token was issued: just after the grant
+event for a checkout, the current head for a renewal (§8.2).
+
+**A token can outlive its session certificate.** Certificates last 24 h and rotate after
+20 h, so a token issued shortly before a certificate expires may run past it if the lease
+TTL is longer than the time left. Clients accept a token whose signing certificate was
+valid at the token's `issued_at`; they don't require it to be valid at `expires_at`. The
+server keeps the previous certificate in `GetServerInfo` for exactly this window.
 
 ### 5.4 Timing and failure behavior
 - Default lease TTL is **5 min**, and the SDK heartbeats every **60 s**. Both are set by the
@@ -396,12 +406,12 @@ three layers of defense against them.
 A clone has an identical fingerprint *and* instance key, so §8.1 can't stop it. Instead,
 we make clones **visible**:
 
-- **Event chain:** every seat grant, renewal, and return appends to a hash chain,
-  `head_n = SHA-256(head_{n-1} ‖ event_n)`, stored with each `seq` in SQLite. Each lease
-  token carries `(seq, head)`.
+- **Event chain:** every seat grant, return, revocation and expiry appends to a hash
+  chain, `head_n = SHA-256(head_{n-1} ‖ event_n)`, stored with each `seq` in SQLite.
+  Each lease token carries `(seq, head)`.
 - **Clients act as witnesses:** the SDK keeps the most recent **signed lease token** it
-  received from each instance key and presents it with every `Checkout`. Only the signed
-  token counts as evidence. A bare `(seq, head)` pair would let any user fake a fork
+  received from each instance key, with the session certificate that signed it, and
+  presents both with every `Checkout`. Only the signed token counts as evidence. A bare `(seq, head)` pair would let any user fake a fork
   with made-up numbers and trigger the `on_fork` reaction, which with `deny` amounts to a
   denial of service. Because the token is signed by a session key that the instance key certified, only a genuine
   server could have produced it.
@@ -421,6 +431,47 @@ replaces the original. Fully isolated networks defeat it.
 - **LAN beacon:** as a second signal, every instance broadcasts `(instance key id, random
   boot nonce)` by UDP multicast every 30 s. Seeing its own key id with a different nonce
   means a clone on the same network. This costs little; VLANs or firewalls defeat it.
+
+**As implemented (task 9):**
+- **Chain format:** `head_n = SHA-256("leasehold-chain-v1" 0x00 ‖ head_{n-1} ‖ body_n)`,
+  with `head_0` all zeros. `body_n` is the JCS form of
+  `{"seq", "at", "kind", "data"}` and is stored as hashed, so `lhctl integrity` can
+  recompute every head. A test vector is in `internal/server/store/chain_test.go`.
+- **Events:** `chain.start` (names the instance key), `session.issue`, `license.install`,
+  `lease.grant`, `lease.checkin`, `lease.end` (refused renewal), `lease.revoke`,
+  `lease.expire` (one per sweep), `integrity.fork|rollback|clone`, `integrity.ack`. Each
+  is written in the same transaction as the change it records.
+- **Renewals aren't events.** A renewed token carries the current head instead. That is
+  enough for detection: a clone diverges at its first grant, and a rollback shows as a
+  `seq` beyond the chain's end. It also keeps 1,000 clients heartbeating every 60 s from
+  adding 1.4 million rows a day.
+- **Evidence is the token *plus* its session certificate.** A clone mints its own
+  session keys, which the original has never seen, so the server checks the certificate
+  against its own instance key and then the token against the certificate's session key.
+  Expiry doesn't matter: an old genuine token is still evidence. Anything that doesn't
+  verify is ignored, and the checkout goes ahead.
+- **Findings:** a `seq` beyond the chain's end is recorded as `rollback`, and a different
+  head at a known `seq` as `fork`. Each token position is recorded once, under the first
+  kind found: a restored server's chain later grows past the token, and the same
+  rollback then looks like a fork.
+- **`on_fork: deny`:** a finding makes every `deny` license **issued before it was
+  detected** inactive (`LICENSE_INACTIVE`, on checkout and renewal). The checkout that
+  carried the evidence is already refused. A license the vendor issues afterwards is
+  unaffected, which is how the vendor lifts it. `lhctl integrity ack --reason` records the
+  customer's explanation in the chain but doesn't lift `deny`, or `deny` would be no
+  stronger than `warn`.
+- **Beacon:** the datagram is the session certificate plus a payload signed by the
+  session key (domain `leasehold-beacon-v1`), with `instance_key_id`, `boot_nonce`,
+  `session_key_id`, `sent_at` and `chain_seq`. An unsigned beacon would let anyone on the
+  LAN raise clone findings, which under `deny` is a denial of service. A beacon counts
+  only if `sent_at` is within 2 minutes of the receiver's clock and after the receiver
+  started, so a recorded beacon can't be replayed against a later boot. The default group
+  is `239.255.76.72` (organization-local scope) on the client API's port, over UDP, with
+  TTL 1. It's configurable with `beacon:`, or set to `off`. If the group can't be
+  joined, a warning is logged and only client witnesses remain.
+- **Not yet:** the `leasehold_integrity_violation` metric (task 14), and the Phase 2
+  usage reports that carry findings to the vendor. Until then, `lhctl status` and the
+  error log show them.
 - **Research item:** the VM Generation ID (vmgenid) changes on clone and snapshot restore
   in Hyper-V, VMware, and QEMU. If Linux exposes a usable signal to an unprivileged daemon
   (for example the `NEW_VMGENID` uevent), it can feed the same detection.

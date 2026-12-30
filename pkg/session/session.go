@@ -114,6 +114,23 @@ func Issue(c *Certificate, instance crypto.Signer) (*sigdoc.Document, error) {
 // license, and its validity at now. skew is the clock difference to tolerate between
 // the verifier and the server (design §5.4: default 24 h for clients).
 func Verify(doc *sigdoc.Document, instanceKey license.PublicKey, now time.Time, skew time.Duration) (*Certificate, error) {
+	c, err := VerifySignature(doc, instanceKey)
+	if err != nil {
+		return nil, err
+	}
+	if now.Add(skew).Before(c.NotBefore.Time) {
+		return nil, fmt.Errorf("%w until %s", ErrNotYetValid, c.NotBefore.Format(license.TimeLayout))
+	}
+	if now.Add(-skew).After(c.NotAfter.Time) {
+		return nil, fmt.Errorf("%w at %s", ErrExpired, c.NotAfter.Format(license.TimeLayout))
+	}
+	return c, nil
+}
+
+// VerifySignature checks that doc is a well-formed certificate signed by instanceKey,
+// at any time. It's for evidence: a server checking a certificate it issued in the
+// past (fork detection, design §8.2), never for trusting a server now.
+func VerifySignature(doc *sigdoc.Document, instanceKey license.PublicKey) (*Certificate, error) {
 	var c Certificate
 	if err := doc.Verify(Domain, instanceKey, &c); err != nil {
 		return nil, err
@@ -123,12 +140,6 @@ func Verify(doc *sigdoc.Document, instanceKey license.PublicKey, now time.Time, 
 	}
 	if c.InstanceKeyID != instanceKey.ID() {
 		return nil, fmt.Errorf("%w: names instance key %s, expected %s", ErrInvalid, c.InstanceKeyID, instanceKey.ID())
-	}
-	if now.Add(skew).Before(c.NotBefore.Time) {
-		return nil, fmt.Errorf("%w until %s", ErrNotYetValid, c.NotBefore.Format(license.TimeLayout))
-	}
-	if now.Add(-skew).After(c.NotAfter.Time) {
-		return nil, fmt.Errorf("%w at %s", ErrExpired, c.NotAfter.Format(license.TimeLayout))
 	}
 	return &c, nil
 }

@@ -12,6 +12,11 @@
 // grants it: the eligible one that stays valid longest, so its token's attributes and
 // expiry come from that license. If the pool shrinks below what's in use (a license
 // expired, or a renewal reduced the count), the newest seats lose their next renewal.
+//
+// Every grant, checkin, revocation and expiry is recorded in the store's event chain in
+// the same transaction (design §8.2). Renewals aren't: a renewed token carries the
+// current head, which is enough for fork and rollback detection, and keeps heartbeats
+// from growing the chain.
 package leases
 
 import (
@@ -110,6 +115,9 @@ type Grant struct {
 	Attributes map[string]string
 	// Heartbeat is when the client should renew.
 	Heartbeat time.Duration
+	// Chain is the event-chain position the token reports: after the grant event for a
+	// checkout, the head at renewal time for a heartbeat.
+	Chain store.Position
 }
 
 // Engine counts and grants seats. It's safe for concurrent use.
@@ -360,11 +368,16 @@ func (e *Engine) Checkout(ctx context.Context, r Request, ents []Entitlement, no
 		ClientUser: r.User, ClientHost: r.Host, ClientPID: r.PID, AppVersion: r.AppVersion,
 		ProductVersion: r.Version, PeerAddr: r.Peer, CreatedAt: now, ExpiresAt: exp,
 	}
-	if err := e.st.InsertLease(ctx, l); err != nil {
+	pos, err := e.st.InsertLease(ctx, l, store.Event{Kind: "lease.grant", At: now, Data: map[string]any{
+		"lease_id": id, "license_id": l.LicenseID, "product": l.Product, "feature": l.Feature,
+		"count": count, "user": l.ClientUser, "host": l.ClientHost, "peer": l.PeerAddr,
+		"expires_at": exp.UTC().Format(time.RFC3339),
+	}})
+	if err != nil {
 		return nil, nil, err
 	}
 	e.leases[id] = l
-	return &Grant{Lease: *l, Attributes: p.feature.Attributes, Heartbeat: hb}, nil, nil
+	return &Grant{Lease: *l, Attributes: p.feature.Attributes, Heartbeat: hb, Chain: pos}, nil, nil
 }
 
 // Heartbeat renews a lease. A renewal re-checks the licenses: a lease whose license
@@ -380,7 +393,7 @@ func (e *Engine) Heartbeat(ctx context.Context, leaseID string, nonce []byte, en
 		return nil, nil, ErrNonceMismatch
 	}
 	end := func(d *Denial) (*Grant, *Denial, error) {
-		if err := e.delete(ctx, leaseID); err != nil {
+		if err := e.delete(ctx, leaseID, "lease.end", now, d.Detail); err != nil {
 			return nil, nil, err
 		}
 		return nil, d, nil
@@ -413,12 +426,12 @@ func (e *Engine) Heartbeat(ctx context.Context, leaseID string, nonce []byte, en
 		return nil, nil, err
 	}
 	l.LicenseID, l.ExpiresAt = p.license.LicenseID, exp
-	return &Grant{Lease: *l, Attributes: p.feature.Attributes, Heartbeat: hb}, nil, nil
+	return &Grant{Lease: *l, Attributes: p.feature.Attributes, Heartbeat: hb, Chain: e.st.Head()}, nil, nil
 }
 
 // Checkin ends a lease and frees its seats. Unknown leases are ignored, so a retried
 // checkin succeeds.
-func (e *Engine) Checkin(ctx context.Context, leaseID string, nonce []byte) error {
+func (e *Engine) Checkin(ctx context.Context, leaseID string, nonce []byte, now time.Time) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	l := e.leases[leaseID]
@@ -428,7 +441,7 @@ func (e *Engine) Checkin(ctx context.Context, leaseID string, nonce []byte) erro
 	if subtle.ConstantTimeCompare(l.ClientNonce, nonce) != 1 {
 		return ErrNonceMismatch
 	}
-	return e.delete(ctx, leaseID)
+	return e.delete(ctx, leaseID, "lease.checkin", now, "")
 }
 
 // Revoke frees a lease's seats now. The client learns at its next heartbeat; until
@@ -440,7 +453,8 @@ func (e *Engine) Revoke(ctx context.Context, leaseID string, now time.Time) erro
 	if l == nil || !live(l, now) {
 		return fmt.Errorf("%w: %s", ErrNotFound, leaseID)
 	}
-	if err := e.st.RevokeLease(ctx, leaseID, now); err != nil {
+	if err := e.st.RevokeLease(ctx, leaseID, now, store.Event{Kind: "lease.revoke", At: now,
+		Data: map[string]any{"lease_id": leaseID}}); err != nil {
 		return err
 	}
 	t := now
@@ -461,7 +475,9 @@ func (e *Engine) Sweep(ctx context.Context, now time.Time) ([]store.Lease, error
 			out = append(out, *l)
 		}
 	}
-	if err := e.st.DeleteLeases(ctx, ids...); err != nil {
+	slices.Sort(ids)
+	if err := e.st.DeleteLeases(ctx, store.Event{Kind: "lease.expire", At: now,
+		Data: map[string]any{"lease_ids": ids}}, ids...); err != nil {
 		return nil, err
 	}
 	for _, id := range ids {
@@ -500,8 +516,12 @@ func (e *Engine) liveCount(now time.Time) int {
 	return n
 }
 
-func (e *Engine) delete(ctx context.Context, leaseID string) error {
-	if err := e.st.DeleteLeases(ctx, leaseID); err != nil {
+func (e *Engine) delete(ctx context.Context, leaseID, kind string, now time.Time, reason string) error {
+	data := map[string]any{"lease_id": leaseID}
+	if reason != "" {
+		data["reason"] = reason
+	}
+	if err := e.st.DeleteLeases(ctx, store.Event{Kind: kind, At: now, Data: data}, leaseID); err != nil {
 		return err
 	}
 	delete(e.leases, leaseID)

@@ -75,6 +75,12 @@ func (v *vendor) pub(customer string) string {
 
 func (v *vendor) issue(reqFile []byte, customer, spec string) ([]byte, *license.License) {
 	v.t.Helper()
+	return v.issueAt(reqFile, customer, spec, issueTime)
+}
+
+// issueAt issues a license as of a given time.
+func (v *vendor) issueAt(reqFile []byte, customer, spec string, at time.Time) ([]byte, *license.License) {
+	v.t.Helper()
 	req, err := activation.Parse(reqFile)
 	if err != nil {
 		v.t.Fatal(err)
@@ -85,7 +91,7 @@ func (v *vendor) issue(reqFile []byte, customer, spec string) ([]byte, *license.
 	}
 	e, _ := v.ks.Entry(customer)
 	l, _, err := issue.Build(issue.Params{Vendor: "acme", CustomerID: customer, Spec: s, Request: req,
-		RenewalKey: e.RenewalKey, Now: issueTime})
+		RenewalKey: e.RenewalKey, Now: at})
 	if err != nil {
 		v.t.Fatal(err)
 	}

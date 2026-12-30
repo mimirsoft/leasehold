@@ -42,6 +42,10 @@ const (
 	AdminServiceInstallLicenseProcedure = "/leasehold.admin.v1alpha.AdminService/InstallLicense"
 	// AdminServiceListLicensesProcedure is the procedure name of the AdminService's ListLicenses RPC.
 	AdminServiceListLicensesProcedure = "/leasehold.admin.v1alpha.AdminService/ListLicenses"
+	// AdminServiceListIntegrityProcedure is the procedure name of the AdminService's ListIntegrity RPC.
+	AdminServiceListIntegrityProcedure = "/leasehold.admin.v1alpha.AdminService/ListIntegrity"
+	// AdminServiceAckIntegrityProcedure is the procedure name of the AdminService's AckIntegrity RPC.
+	AdminServiceAckIntegrityProcedure = "/leasehold.admin.v1alpha.AdminService/AckIntegrity"
 )
 
 var (
@@ -75,6 +79,21 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
+	adminServiceListIntegritySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1alpha.File_leasehold_admin_v1alpha_admin_proto.Services().ByName("AdminService").Methods().ByName("ListIntegrity"),
+			Procedure:        AdminServiceListIntegrityProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	adminServiceAckIntegritySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1alpha.File_leasehold_admin_v1alpha_admin_proto.Services().ByName("AdminService").Methods().ByName("AckIntegrity"),
+			Procedure:  AdminServiceAckIntegrityProcedure,
+		}
+	})
 )
 
 // AdminServiceClient is a client for the leasehold.admin.v1alpha.AdminService service.
@@ -89,6 +108,13 @@ type AdminServiceClient interface {
 	InstallLicense(context.Context, *v1alpha.InstallLicenseRequest) (*v1alpha.InstallLicenseResponse, error)
 	// ListLicenses re-evaluates every installed license.
 	ListLicenses(context.Context, *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error)
+	// ListIntegrity returns the fork, rollback and clone findings and verifies the event
+	// chain (design §8.2).
+	ListIntegrity(context.Context, *v1alpha.ListIntegrityRequest) (*v1alpha.ListIntegrityResponse, error)
+	// AckIntegrity records an administrator's explanation for every unacknowledged
+	// finding, in the event chain (D5). It doesn't lift on_fork: deny; a license issued
+	// after the finding does.
+	AckIntegrity(context.Context, *v1alpha.AckIntegrityRequest) (*v1alpha.AckIntegrityResponse, error)
 }
 
 // NewAdminServiceClient constructs a client for the leasehold.admin.v1alpha.AdminService service.
@@ -109,6 +135,13 @@ type AdminServiceHandler interface {
 	InstallLicense(context.Context, *v1alpha.InstallLicenseRequest) (*v1alpha.InstallLicenseResponse, error)
 	// ListLicenses re-evaluates every installed license.
 	ListLicenses(context.Context, *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error)
+	// ListIntegrity returns the fork, rollback and clone findings and verifies the event
+	// chain (design §8.2).
+	ListIntegrity(context.Context, *v1alpha.ListIntegrityRequest) (*v1alpha.ListIntegrityResponse, error)
+	// AckIntegrity records an administrator's explanation for every unacknowledged
+	// finding, in the event chain (D5). It doesn't lift on_fork: deny; a license issued
+	// after the finding does.
+	AckIntegrity(context.Context, *v1alpha.AckIntegrityRequest) (*v1alpha.AckIntegrityResponse, error)
 }
 
 // RegisterAdminServiceHandler registers svc as the leasehold.admin.v1alpha.AdminService
@@ -120,6 +153,8 @@ func RegisterAdminServiceHandler(server *connect.Server, svc AdminServiceHandler
 		connect.Method{Spec: adminServiceGenerateActivationSpec(), Handler: adapter.generateActivation},
 		connect.Method{Spec: adminServiceInstallLicenseSpec(), Handler: adapter.installLicense},
 		connect.Method{Spec: adminServiceListLicensesSpec(), Handler: adapter.listLicenses},
+		connect.Method{Spec: adminServiceListIntegritySpec(), Handler: adapter.listIntegrity},
+		connect.Method{Spec: adminServiceAckIntegritySpec(), Handler: adapter.ackIntegrity},
 	)
 }
 
@@ -140,6 +175,14 @@ func (UnimplementedAdminServiceHandler) InstallLicense(context.Context, *v1alpha
 
 func (UnimplementedAdminServiceHandler) ListLicenses(context.Context, *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "leasehold.admin.v1alpha.AdminService.ListLicenses is not implemented")
+}
+
+func (UnimplementedAdminServiceHandler) ListIntegrity(context.Context, *v1alpha.ListIntegrityRequest) (*v1alpha.ListIntegrityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "leasehold.admin.v1alpha.AdminService.ListIntegrity is not implemented")
+}
+
+func (UnimplementedAdminServiceHandler) AckIntegrity(context.Context, *v1alpha.AckIntegrityRequest) (*v1alpha.AckIntegrityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "leasehold.admin.v1alpha.AdminService.AckIntegrity is not implemented")
 }
 
 type adminServiceClient struct {
@@ -173,6 +216,22 @@ func (c *adminServiceClient) InstallLicense(ctx context.Context, req *v1alpha.In
 func (c *adminServiceClient) ListLicenses(ctx context.Context, req *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error) {
 	var res v1alpha.ListLicensesResponse
 	if err := c.client.CallUnary(ctx, adminServiceListLicensesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *adminServiceClient) ListIntegrity(ctx context.Context, req *v1alpha.ListIntegrityRequest) (*v1alpha.ListIntegrityResponse, error) {
+	var res v1alpha.ListIntegrityResponse
+	if err := c.client.CallUnary(ctx, adminServiceListIntegritySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *adminServiceClient) AckIntegrity(ctx context.Context, req *v1alpha.AckIntegrityRequest) (*v1alpha.AckIntegrityResponse, error) {
+	var res v1alpha.AckIntegrityResponse
+	if err := c.client.CallUnary(ctx, adminServiceAckIntegritySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -222,6 +281,30 @@ func (h adminServiceHandler) listLicenses(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.ListLicenses(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h adminServiceHandler) listIntegrity(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1alpha.ListIntegrityRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListIntegrity(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h adminServiceHandler) ackIntegrity(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1alpha.AckIntegrityRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AckIntegrity(ctx, &req)
 	if err != nil {
 		return err
 	}

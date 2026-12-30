@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -21,6 +22,14 @@ import (
 // DefaultPort is the client API port of the reference build (decision D9). Vendor
 // builds set their own.
 const DefaultPort = 7470
+
+// DefaultBeaconGroup is the multicast group of the LAN beacon (design §8.2), in the
+// organization-local scope (RFC 2365). The beacon uses the client API's port number,
+// over UDP, so different vendors' daemons don't hear each other.
+const DefaultBeaconGroup = "239.255.76.72"
+
+// BeaconOff disables the LAN beacon.
+const BeaconOff = "off"
 
 // Config is the daemon configuration. Zero values are replaced by defaults.
 type Config struct {
@@ -43,6 +52,9 @@ type Config struct {
 	// LeaseTTL and HeartbeatInterval control leases (design §5.4).
 	LeaseTTL          time.Duration `yaml:"lease_ttl"`
 	HeartbeatInterval time.Duration `yaml:"heartbeat_interval"`
+	// Beacon is the LAN clone-detection beacon's IPv4 multicast "group:port", or "off".
+	// Default DefaultBeaconGroup on the client API's port.
+	Beacon string `yaml:"beacon"`
 }
 
 // BuildDefaults are compiled into a binary. The reference build leaves Vendor empty;
@@ -100,6 +112,7 @@ func (c *Config) complete(build BuildDefaults) error {
 		port = DefaultPort
 	}
 	setDefault(&c.Listen, fmt.Sprintf(":%d", port))
+	setDefault(&c.Beacon, fmt.Sprintf("%s:%d", DefaultBeaconGroup, port))
 	setDefault(&c.DataDir, filepath.Join("/var/lib/leasehold", c.Vendor))
 	setDefault(&c.AdminSocket, filepath.Join("/run/leasehold", c.Vendor, "admin.sock"))
 	setDefault(&c.LogLevel, "info")
@@ -132,6 +145,11 @@ func (c *Config) validate() error {
 		if _, _, err := net.SplitHostPort(c.MetricsListen); err != nil {
 			add(false, "metrics_listen: "+err.Error())
 		}
+	}
+	if c.Beacon != BeaconOff {
+		ap, err := netip.ParseAddrPort(c.Beacon)
+		add(err == nil && ap.Addr().Is4() && ap.Addr().IsMulticast() && ap.Port() != 0,
+			`beacon must be an IPv4 multicast "group:port" or "off"`)
 	}
 	add(filepath.IsAbs(c.DataDir), "data_dir must be an absolute path")
 	add(filepath.IsAbs(c.AdminSocket), "admin_socket must be an absolute path")

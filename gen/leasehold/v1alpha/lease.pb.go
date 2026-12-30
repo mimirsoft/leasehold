@@ -456,13 +456,17 @@ type CheckoutRequest struct {
 	// Random value chosen by the client; echoed in the signed token (replay protection).
 	ClientNonce []byte      `protobuf:"bytes,6,opt,name=client_nonce,json=clientNonce,proto3" json:"client_nonce,omitempty"`
 	Client      *ClientInfo `protobuf:"bytes,7,opt,name=client,proto3" json:"client,omitempty"`
-	// Most recent lease token this client received from this server instance, presented
-	// as fork/rollback evidence (§8.2). Empty on first contact.
+	// Most recent lease token this client received from this server instance (same
+	// instance key), presented as fork/rollback evidence (§8.2). Empty on first contact.
 	LastToken *SignedDocument `protobuf:"bytes,8,opt,name=last_token,json=lastToken,proto3" json:"last_token,omitempty"`
 	// Client's clock, for skew detection (§9).
-	ClientTime    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=client_time,json=clientTime,proto3" json:"client_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ClientTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=client_time,json=clientTime,proto3" json:"client_time,omitempty"`
+	// The session certificate that signed last_token. Required with last_token: a clone's
+	// session keys are unknown to the original, so the server checks the token through
+	// this certificate against its own instance key.
+	LastSessionCertificate *SignedDocument `protobuf:"bytes,10,opt,name=last_session_certificate,json=lastSessionCertificate,proto3" json:"last_session_certificate,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CheckoutRequest) Reset() {
@@ -554,6 +558,13 @@ func (x *CheckoutRequest) GetLastToken() *SignedDocument {
 func (x *CheckoutRequest) GetClientTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ClientTime
+	}
+	return nil
+}
+
+func (x *CheckoutRequest) GetLastSessionCertificate() *SignedDocument {
+	if x != nil {
+		return x.LastSessionCertificate
 	}
 	return nil
 }
@@ -1018,7 +1029,7 @@ const file_leasehold_v1alpha_lease_proto_rawDesc = "" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x10\n" +
 	"\x03pid\x18\x03 \x01(\rR\x03pid\x12\x1f\n" +
 	"\vapp_version\x18\x04 \x01(\tR\n" +
-	"appVersion\"\xe6\x02\n" +
+	"appVersion\"\xc3\x03\n" +
 	"\x0fCheckoutRequest\x12\x16\n" +
 	"\x06vendor\x18\x01 \x01(\tR\x06vendor\x12\x18\n" +
 	"\aproduct\x18\x02 \x01(\tR\aproduct\x12\x18\n" +
@@ -1030,7 +1041,9 @@ const file_leasehold_v1alpha_lease_proto_rawDesc = "" +
 	"\n" +
 	"last_token\x18\b \x01(\v2!.leasehold.v1alpha.SignedDocumentR\tlastToken\x12;\n" +
 	"\vclient_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"clientTime\"f\n" +
+	"clientTime\x12[\n" +
+	"\x18last_session_certificate\x18\n" +
+	" \x01(\v2!.leasehold.v1alpha.SignedDocumentR\x16lastSessionCertificate\"f\n" +
 	"\n" +
 	"SeatHolder\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\x12\x12\n" +
@@ -1114,26 +1127,27 @@ var file_leasehold_v1alpha_lease_proto_depIdxs = []int32{
 	5,  // 5: leasehold.v1alpha.CheckoutRequest.client:type_name -> leasehold.v1alpha.ClientInfo
 	1,  // 6: leasehold.v1alpha.CheckoutRequest.last_token:type_name -> leasehold.v1alpha.SignedDocument
 	14, // 7: leasehold.v1alpha.CheckoutRequest.client_time:type_name -> google.protobuf.Timestamp
-	14, // 8: leasehold.v1alpha.SeatHolder.since:type_name -> google.protobuf.Timestamp
-	0,  // 9: leasehold.v1alpha.Denial.reason:type_name -> leasehold.v1alpha.DenialReason
-	7,  // 10: leasehold.v1alpha.Denial.holders:type_name -> leasehold.v1alpha.SeatHolder
-	1,  // 11: leasehold.v1alpha.CheckoutResponse.lease_token:type_name -> leasehold.v1alpha.SignedDocument
-	8,  // 12: leasehold.v1alpha.CheckoutResponse.denial:type_name -> leasehold.v1alpha.Denial
-	1,  // 13: leasehold.v1alpha.HeartbeatResponse.lease_token:type_name -> leasehold.v1alpha.SignedDocument
-	8,  // 14: leasehold.v1alpha.HeartbeatResponse.denial:type_name -> leasehold.v1alpha.Denial
-	3,  // 15: leasehold.v1alpha.LeaseService.GetServerInfo:input_type -> leasehold.v1alpha.GetServerInfoRequest
-	6,  // 16: leasehold.v1alpha.LeaseService.Checkout:input_type -> leasehold.v1alpha.CheckoutRequest
-	10, // 17: leasehold.v1alpha.LeaseService.Heartbeat:input_type -> leasehold.v1alpha.HeartbeatRequest
-	12, // 18: leasehold.v1alpha.LeaseService.Checkin:input_type -> leasehold.v1alpha.CheckinRequest
-	4,  // 19: leasehold.v1alpha.LeaseService.GetServerInfo:output_type -> leasehold.v1alpha.GetServerInfoResponse
-	9,  // 20: leasehold.v1alpha.LeaseService.Checkout:output_type -> leasehold.v1alpha.CheckoutResponse
-	11, // 21: leasehold.v1alpha.LeaseService.Heartbeat:output_type -> leasehold.v1alpha.HeartbeatResponse
-	13, // 22: leasehold.v1alpha.LeaseService.Checkin:output_type -> leasehold.v1alpha.CheckinResponse
-	19, // [19:23] is the sub-list for method output_type
-	15, // [15:19] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	1,  // 8: leasehold.v1alpha.CheckoutRequest.last_session_certificate:type_name -> leasehold.v1alpha.SignedDocument
+	14, // 9: leasehold.v1alpha.SeatHolder.since:type_name -> google.protobuf.Timestamp
+	0,  // 10: leasehold.v1alpha.Denial.reason:type_name -> leasehold.v1alpha.DenialReason
+	7,  // 11: leasehold.v1alpha.Denial.holders:type_name -> leasehold.v1alpha.SeatHolder
+	1,  // 12: leasehold.v1alpha.CheckoutResponse.lease_token:type_name -> leasehold.v1alpha.SignedDocument
+	8,  // 13: leasehold.v1alpha.CheckoutResponse.denial:type_name -> leasehold.v1alpha.Denial
+	1,  // 14: leasehold.v1alpha.HeartbeatResponse.lease_token:type_name -> leasehold.v1alpha.SignedDocument
+	8,  // 15: leasehold.v1alpha.HeartbeatResponse.denial:type_name -> leasehold.v1alpha.Denial
+	3,  // 16: leasehold.v1alpha.LeaseService.GetServerInfo:input_type -> leasehold.v1alpha.GetServerInfoRequest
+	6,  // 17: leasehold.v1alpha.LeaseService.Checkout:input_type -> leasehold.v1alpha.CheckoutRequest
+	10, // 18: leasehold.v1alpha.LeaseService.Heartbeat:input_type -> leasehold.v1alpha.HeartbeatRequest
+	12, // 19: leasehold.v1alpha.LeaseService.Checkin:input_type -> leasehold.v1alpha.CheckinRequest
+	4,  // 20: leasehold.v1alpha.LeaseService.GetServerInfo:output_type -> leasehold.v1alpha.GetServerInfoResponse
+	9,  // 21: leasehold.v1alpha.LeaseService.Checkout:output_type -> leasehold.v1alpha.CheckoutResponse
+	11, // 22: leasehold.v1alpha.LeaseService.Heartbeat:output_type -> leasehold.v1alpha.HeartbeatResponse
+	13, // 23: leasehold.v1alpha.LeaseService.Checkin:output_type -> leasehold.v1alpha.CheckinResponse
+	20, // [20:24] is the sub-list for method output_type
+	16, // [16:20] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_leasehold_v1alpha_lease_proto_init() }

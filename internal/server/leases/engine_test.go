@@ -119,13 +119,13 @@ func TestSeatLimitAndCheckin(t *testing.T) {
 		!a.Lease.ExpiresAt.Equal(t0.Add(ttl)) {
 		t.Errorf("grant: %+v", a)
 	}
-	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, []byte("wrong")); !errors.Is(err, ErrNonceMismatch) {
+	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, []byte("wrong"), t0); !errors.Is(err, ErrNonceMismatch) {
 		t.Errorf("checkin with the wrong nonce: %v", err)
 	}
-	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, a.Lease.ClientNonce); err != nil {
+	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, a.Lease.ClientNonce, t0); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, a.Lease.ClientNonce); err != nil {
+	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, a.Lease.ClientNonce, t0); err != nil {
 		t.Errorf("repeated checkin: %v", err)
 	}
 	f.mustGrant(req("pro", "carol", "10.0.0.3"), es, t0.Add(3*time.Second))
@@ -271,11 +271,11 @@ func TestDupGroupSharesSeatAtLimit(t *testing.T) {
 	b := f.mustGrant(req("pro", "alice", "10.0.0.1"), es, t0) // second window: same seat
 	f.mustDeny(req("pro", "alice", "10.0.0.2"), es, t0, AllSeatsInUse)
 	// The seat stays taken until every window has gone.
-	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, a.Lease.ClientNonce); err != nil {
+	if err := f.e.Checkin(context.Background(), a.Lease.LeaseID, a.Lease.ClientNonce, t0); err != nil {
 		t.Fatal(err)
 	}
 	f.mustDeny(req("pro", "bob", "10.0.0.3"), es, t0, AllSeatsInUse)
-	if err := f.e.Checkin(context.Background(), b.Lease.LeaseID, b.Lease.ClientNonce); err != nil {
+	if err := f.e.Checkin(context.Background(), b.Lease.LeaseID, b.Lease.ClientNonce, t0); err != nil {
 		t.Fatal(err)
 	}
 	f.mustGrant(req("pro", "bob", "10.0.0.3"), es, t0)
@@ -411,5 +411,70 @@ func TestHeartbeatErrors(t *testing.T) {
 	}
 	if _, d, err := f.e.Heartbeat(context.Background(), "01UNKNOWN", nil, es, t0); err != nil || d == nil || d.Reason != LeaseExpired {
 		t.Errorf("unknown lease: %+v, %v", d, err)
+	}
+}
+
+// TestChainRecordsSeatChanges checks which operations append to the event chain, and
+// that tokens get the position they should report.
+func TestChainRecordsSeatChanges(t *testing.T) {
+	f := newFixture(t)
+	es := ents(lic("L1", license.Feature{Name: "pro", Count: 3}))
+	ctx := context.Background()
+	start := f.st.Head().Seq
+
+	a := f.mustGrant(req("pro", "alice", "10.0.0.1"), es, t0)
+	if a.Chain.Seq != start+1 || a.Chain != f.st.Head() {
+		t.Fatalf("grant at %d, head %d; want %d", a.Chain.Seq, f.st.Head().Seq, start+1)
+	}
+	b := f.mustGrant(req("pro", "bob", "10.0.0.2"), es, t0.Add(time.Millisecond))
+	c := f.mustGrant(req("pro", "carol", "10.0.0.3"), es, t0.Add(2*time.Millisecond))
+
+	// Renewals report the current head without appending.
+	ra, d := f.heartbeat(a, es, t0.Add(time.Minute))
+	if d != nil || ra.Chain != c.Chain || f.st.Head() != c.Chain {
+		t.Fatalf("renewal chain %+v (denial %+v), want %+v unchanged", ra.Chain, d, c.Chain)
+	}
+	// A denied checkout records nothing.
+	f.mustDeny(req("pro", "dave", "10.0.0.4"), es, t0.Add(time.Minute), AllSeatsInUse)
+	if f.st.Head() != c.Chain {
+		t.Fatal("a denial was recorded")
+	}
+
+	if err := f.e.Checkin(ctx, a.Lease.LeaseID, a.Lease.ClientNonce, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.e.Checkin(ctx, a.Lease.LeaseID, a.Lease.ClientNonce, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err) // repeated checkin: no second event
+	}
+	if err := f.e.Revoke(ctx, b.Lease.LeaseID, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.e.Sweep(ctx, t0.Add(time.Hour)); err != nil { // b and c expire together
+		t.Fatal(err)
+	}
+	evs, err := f.st.Events(ctx, start, 100, "lease.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, e := range evs {
+		kinds = append(kinds, e.Kind)
+	}
+	want := "lease.grant lease.grant lease.grant lease.checkin lease.revoke lease.expire"
+	if got := strings.Join(kinds, " "); got != want {
+		t.Errorf("events %q, want %q", got, want)
+	}
+	if !strings.Contains(string(evs[5].Body), b.Lease.LeaseID) || !strings.Contains(string(evs[5].Body), c.Lease.LeaseID) {
+		t.Errorf("expiry event %s doesn't name both leases", evs[5].Body)
+	}
+
+	// The chain survives a restart and still verifies.
+	head := f.st.Head()
+	f.reopen()
+	if f.st.Head() != head {
+		t.Errorf("head after restart %+v, want %+v", f.st.Head(), head)
+	}
+	if pos, err := f.st.VerifyChain(ctx); err != nil || pos != head {
+		t.Errorf("VerifyChain = %+v, %v; want %+v", pos, err, head)
 	}
 }

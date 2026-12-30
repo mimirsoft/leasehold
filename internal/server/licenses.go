@@ -325,6 +325,11 @@ func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fi
 		if len(m.Missing) > 0 {
 			reason += fmt.Sprintf(" (changed: %s)", kindList(m.Missing))
 		}
+	default:
+		if v := d.denyingViolation(l); v != nil {
+			reason = fmt.Sprintf("integrity violation under on_fork: deny (%s detected %s, integrity event %d; see lhctl integrity): "+
+				"the vendor must issue a new license", v.Kind, v.DetectedAt.UTC().Format(time.RFC3339), v.ID)
+		}
 	}
 	problem := reason
 	if reason == "" {

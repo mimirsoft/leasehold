@@ -45,6 +45,12 @@ func (a *adminService) Status(ctx context.Context, _ *adminv1.StatusRequest) (*a
 		resp.ListenAddress = *addr
 	}
 	resp.LeasesActive = int64(len(a.d.engine.Live(a.d.now())))
+	resp.ChainSeq = a.d.store.Head().Seq
+	all, unacked := a.d.violationCounts()
+	resp.IntegrityViolations, resp.IntegrityUnacknowledged = int64(all), int64(unacked)
+	if b := a.d.beaconState.Load(); b != nil {
+		resp.Beacon = *b
+	}
 	cur, _, problem := a.d.sessions()
 	resp.SessionProblem = problem
 	if cur != nil {

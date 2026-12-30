@@ -31,6 +31,17 @@ service AdminService {
   rpc ListLicenses(ListLicensesRequest) returns (ListLicensesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // ListIntegrity returns the fork, rollback and clone findings and verifies the event
+  // chain (design §8.2).
+  rpc ListIntegrity(ListIntegrityRequest) returns (ListIntegrityResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // AckIntegrity records an administrator's explanation for every unacknowledged
+  // finding, in the event chain (D5). It doesn't lift on_fork: deny; a license issued
+  // after the finding does.
+  rpc AckIntegrity(AckIntegrityRequest) returns (AckIntegrityResponse);
 }
 
 message StatusRequest {}
@@ -65,6 +76,13 @@ message StatusResponse {
   string memory_protection = 15;
   // Leases currently held (neither expired nor revoked).
   int64 leases_active = 16;
+  // Event-chain length (the seq of its last event).
+  uint64 chain_seq = 17;
+  // Fork, rollback and clone findings: all, and those not yet acknowledged.
+  int64 integrity_violations = 18;
+  int64 integrity_unacknowledged = 19;
+  // LAN beacon state, e.g. "multicast 239.255.76.72:7470" or "disabled".
+  string beacon = 20;
 }
 
 message GenerateActivationRequest {}
@@ -129,4 +147,39 @@ message FeatureSummary {
   int32 count = 2;
   string version_max = 3;
   google.protobuf.Timestamp not_after = 4;
+}
+
+message ListIntegrityRequest {}
+
+message ListIntegrityResponse {
+  repeated IntegrityEvent events = 1;
+  // The event chain's current position.
+  uint64 chain_seq = 2;
+  bytes chain_head = 3;
+  // Result of recomputing every head from the stored events; empty if it verifies.
+  string chain_problem = 4;
+}
+
+// IntegrityEvent is a recorded finding (design §8.2).
+message IntegrityEvent {
+  int64 id = 1;
+  // "fork", "rollback" or "clone".
+  string kind = 2;
+  string detail = 3;
+  google.protobuf.Timestamp detected_at = 4;
+  // Position of the finding in the event chain.
+  uint64 chain_seq = 5;
+  // Set once an administrator acknowledged it.
+  google.protobuf.Timestamp acked_at = 6;
+  string ack_reason = 7;
+}
+
+message AckIntegrityRequest {
+  // Why the findings are expected (for example "restored from backup after disk
+  // failure"). Required; the vendor sees it in usage reports (Phase 2).
+  string reason = 1;
+}
+
+message AckIntegrityResponse {
+  repeated int64 acknowledged = 1;
 }
