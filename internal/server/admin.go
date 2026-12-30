@@ -26,15 +26,18 @@ func (a *adminService) Status(ctx context.Context, _ *adminv1.StatusRequest) (*a
 	if err != nil {
 		return nil, err
 	}
-	return &adminv1.StatusResponse{
-		Version:           a.d.version,
-		Vendor:            a.d.cfg.Vendor,
-		StartedAt:         timestamppb.New(a.d.started),
-		SchemaVersion:     int64(schema),
-		LicensesInstalled: int64(n),
-		DataDir:           a.d.cfg.DataDir,
-		InstanceKeyId:     a.d.instanceKey.ID(),
-	}, nil
+	resp := &adminv1.StatusResponse{
+		Version:            a.d.version,
+		Vendor:             a.d.cfg.Vendor,
+		StartedAt:          timestamppb.New(a.d.started),
+		SchemaVersion:      int64(schema),
+		LicensesInstalled:  int64(n),
+		DataDir:            a.d.cfg.DataDir,
+		InstanceKeyId:      a.d.instKey().ID(),
+		InstanceKeyStorage: a.d.keys.Kind(),
+	}
+	resp.InstanceKeyUnlocks, resp.InstanceKeyProblem = a.d.keyUnlocks(ctx)
+	return resp, nil
 }
 
 func (a *adminService) GenerateActivation(ctx context.Context, _ *adminv1.GenerateActivationRequest) (*adminv1.GenerateActivationResponse, error) {

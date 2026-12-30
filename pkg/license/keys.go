@@ -47,10 +47,10 @@ func PublicKeyOf(s crypto.Signer) (PublicKey, error) {
 }
 
 // ID returns the key id: the first 8 bytes of SHA-256 over the raw key, in hex. For
-// Ed25519 keys it equals KeyID.
+// Ed25519 keys it equals KeyID. An empty or undecodable key has no id ("").
 func (k PublicKey) ID() string {
 	raw, err := base64.StdEncoding.DecodeString(k.Key)
-	if err != nil {
+	if err != nil || len(raw) == 0 {
 		return ""
 	}
 	sum := sha256.Sum256(raw)

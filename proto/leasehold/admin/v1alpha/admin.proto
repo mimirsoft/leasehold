@@ -50,6 +50,12 @@ message StatusResponse {
   string data_dir = 7;
   // Address the client API listens on; empty if not listening.
   string listen_address = 8;
+  // How the instance key is protected, e.g. "sealed to host and vendor secret".
+  string instance_key_storage = 9;
+  // Whether the instance key unlocks on this host right now.
+  bool instance_key_unlocks = 10;
+  // Why it doesn't unlock (or why no key exists yet), without identifier values.
+  string instance_key_problem = 11;
 }
 
 message GenerateActivationRequest {}

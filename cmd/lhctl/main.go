@@ -129,7 +129,16 @@ func (c *cli) status(args []string) error {
 	fmt.Fprintf(tw, "vendor:\t%s\n", st.GetVendor())
 	fmt.Fprintf(tw, "version:\t%s\n", st.GetVersion())
 	fmt.Fprintf(tw, "started:\t%s (up %s)\n", started.Format(time.RFC3339), time.Since(started).Round(time.Second))
-	fmt.Fprintf(tw, "instance key:\t%s\n", st.GetInstanceKeyId())
+	key := st.GetInstanceKeyId()
+	switch {
+	case key == "":
+		key = "none yet: " + st.GetInstanceKeyProblem()
+	case st.GetInstanceKeyUnlocks():
+		key += " (" + st.GetInstanceKeyStorage() + "; unlocks on this host)"
+	default:
+		key += " (" + st.GetInstanceKeyStorage() + "; DOES NOT UNLOCK: " + st.GetInstanceKeyProblem() + ")"
+	}
+	fmt.Fprintf(tw, "instance key:\t%s\n", key)
 	fmt.Fprintf(tw, "client API:\t%s\n", listen)
 	fmt.Fprintf(tw, "licenses installed:\t%s\n", licenses)
 	fmt.Fprintf(tw, "data dir:\t%s (schema %d)\n", st.GetDataDir(), st.GetSchemaVersion())

@@ -14,28 +14,90 @@ import (
 	"github.com/mimirsoft/leasehold/pkg/activation"
 	"github.com/mimirsoft/leasehold/pkg/hostid"
 	"github.com/mimirsoft/leasehold/pkg/instancekey"
+	"github.com/mimirsoft/leasehold/pkg/license"
 )
 
-// ensureInstanceKey loads the instance key, generating it on first start.
+// errNoInstanceKey is returned by operations that need the instance key before one
+// could be created.
+var errNoInstanceKey = connect.NewError(connect.CodeFailedPrecondition,
+	"this leaseholdd has no instance key yet: no host identifiers could be read (see lhctl status)")
+
+// ensureInstanceKey loads the instance key, generating it on first start. Without
+// usable host identifiers (for example in a container, decision D4) no key is created;
+// the daemon still starts, and activation is refused until that's fixed.
 func (d *Daemon) ensureInstanceKey(ctx context.Context) error {
+	d.ensureMu.Lock()
+	defer d.ensureMu.Unlock()
 	pub, err := d.keys.Public(ctx)
-	if errors.Is(err, instancekey.ErrNoKey) {
+	switch {
+	case err == nil:
+	case errors.Is(err, instancekey.ErrNoKey):
 		fp, cerr := d.fingerprint()
 		if cerr != nil {
 			return cerr
 		}
-		if pub, err = d.keys.Create(ctx, fp); err != nil {
+		if fp.Platform.Container != "" {
+			d.setKey(license.PublicKey{}, fmt.Sprintf("running in a %s container, where host identifiers are meaningless (decision D4)", fp.Platform.Container))
+			d.log.Warn("not creating an instance key", "reason", d.problem())
+			return nil
+		}
+		pub, err = d.keys.Create(ctx, fp)
+		if errors.Is(err, instancekey.ErrNoComponents) {
+			d.setKey(license.PublicKey{}, "no host identifiers could be read")
+			d.log.Warn("not creating an instance key", "reason", d.problem(), "notes", fp.Notes)
+			return nil
+		}
+		if err != nil {
 			return fmt.Errorf("creating instance key: %w", err)
 		}
-		d.log.Info("generated instance key", "key_id", pub.ID(), "alg", pub.Alg, "storage", d.keys.Kind())
-	} else if err != nil {
+		d.log.Info("generated instance key", "key_id", pub.ID(), "alg", pub.Alg)
+	default:
 		return fmt.Errorf("loading instance key: %w", err)
 	}
+	d.setKey(pub, "")
+	d.log.Info("instance key", "key_id", pub.ID(), "storage", d.keys.Kind())
 	if _, ok := d.keys.(*instancekey.PlainFileStore); ok {
-		d.log.Warn("instance key is stored unsealed; this is for development only until sealed storage lands (Phase 1 task 7a)")
+		d.log.Warn("instance key is stored unsealed (PlainFileStore): for tests only")
 	}
-	d.instanceKey = pub
 	return nil
+}
+
+func (d *Daemon) setKey(pub license.PublicKey, problem string) {
+	d.keyMu.Lock()
+	defer d.keyMu.Unlock()
+	d.instanceKey, d.keyProblem = pub, problem
+}
+
+// instKey returns the instance public key (zero if none exists yet).
+func (d *Daemon) instKey() license.PublicKey {
+	d.keyMu.RLock()
+	defer d.keyMu.RUnlock()
+	return d.instanceKey
+}
+
+func (d *Daemon) problem() string {
+	d.keyMu.RLock()
+	defer d.keyMu.RUnlock()
+	return d.keyProblem
+}
+
+func (d *Daemon) haveInstanceKey() bool { return d.instKey().Key != "" }
+
+// keyUnlocks reports whether the instance key unseals on the current host.
+func (d *Daemon) keyUnlocks(ctx context.Context) (bool, string) {
+	if !d.haveInstanceKey() {
+		return false, d.problem()
+	}
+	fp, err := d.fingerprint()
+	if err != nil {
+		return false, err.Error()
+	}
+	signer, err := d.keys.Open(ctx, fp)
+	if err != nil {
+		return false, err.Error()
+	}
+	_ = signer.Close()
+	return true, ""
 }
 
 // fingerprint collects the current host fingerprint.
@@ -45,6 +107,11 @@ func (d *Daemon) fingerprint() (*hostid.Fingerprint, error) {
 
 // generateActivation builds and signs an activation request (design §4).
 func (d *Daemon) generateActivation(ctx context.Context) (*adminv1.GenerateActivationResponse, error) {
+	if !d.haveInstanceKey() {
+		if err := d.ensureInstanceKey(ctx); err != nil {
+			return nil, err
+		}
+	}
 	fp, err := d.fingerprint()
 	if err != nil {
 		return nil, err
@@ -56,13 +123,16 @@ func (d *Daemon) generateActivation(ctx context.Context) (*adminv1.GenerateActiv
 	if len(fp.Components) == 0 {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "no host identifiers could be read")
 	}
+	if !d.haveInstanceKey() {
+		return nil, errNoInstanceKey
+	}
 	signer, err := d.keys.Open(ctx, fp)
 	if err != nil {
-		return nil, fmt.Errorf("unlocking instance key: %w", err)
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "unlocking instance key: "+err.Error())
 	}
 	defer signer.Close() //nolint:errcheck // wiping can't fail in a way we can act on
 	now := d.now()
-	req := activation.New(ulid.New(now), d.cfg.Vendor, d.instanceKey, fp, "leaseholdd/"+d.version, now)
+	req := activation.New(ulid.New(now), d.cfg.Vendor, d.instKey(), fp, "leaseholdd/"+d.version, now)
 	data, err := activation.Sign(req, signer)
 	if err != nil {
 		return nil, err

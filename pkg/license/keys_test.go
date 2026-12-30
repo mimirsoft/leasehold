@@ -68,4 +68,10 @@ func TestPublicKeyID(t *testing.T) {
 	if (PublicKey{Alg: AlgEd25519, Key: "!!"}).Equal(PublicKey{Alg: AlgEd25519, Key: "!!"}) {
 		t.Error("invalid keys must not compare equal")
 	}
+	if id := (PublicKey{}).ID(); id != "" {
+		t.Errorf("empty key has id %q", id)
+	}
+	if (PublicKey{}).Equal(PublicKey{}) {
+		t.Error("empty keys must not compare equal")
+	}
 }

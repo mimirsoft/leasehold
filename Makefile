@@ -73,11 +73,12 @@ check-generate: generate ## Fail if generated code in gen/ is out of date
 	@git diff --exit-code -- gen/ || { echo "gen/ is out of date: run make generate and commit"; exit 1; }
 	@test -z "$$(git status --porcelain -- gen/)" || { echo "untracked files in gen/: run make generate and commit"; exit 1; }
 
-vectors: image ## Regenerate testdata/license test vectors (after an intentional format change)
+vectors: image ## Regenerate testdata/license and testdata/instancekey vectors (after an intentional format change)
 	$(RUN) go test ./pkg/license -run '^TestVectors$$' -update
+	$(RUN) go test ./pkg/instancekey -run '^TestSealedVector$$' -update
 
 fuzz: image ## Run each fuzz target for FUZZTIME (default 30s)
-	$(RUN) sh -c 'set -e; for t in "pkg/jcs FuzzTransform" "pkg/license FuzzParseAndVerify" "pkg/hostid FuzzParseMountinfo"; do set -- $$t; go test ./$$1 -run "^$$" -fuzz "^$$2$$" -fuzztime $(FUZZTIME); done'
+	$(RUN) sh -c 'set -e; for t in "pkg/jcs FuzzTransform" "pkg/license FuzzParseAndVerify" "pkg/hostid FuzzParseMountinfo" "pkg/instancekey FuzzOpenSealedFile"; do set -- $$t; go test ./$$1 -run "^$$" -fuzz "^$$2$$" -fuzztime $(FUZZTIME); done'
 
 snapshot: image ## Local goreleaser build (no publish)
 	$(RUN) goreleaser release --snapshot --clean
