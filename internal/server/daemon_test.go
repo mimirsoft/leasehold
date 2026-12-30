@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,20 +33,33 @@ func testConfig(t *testing.T) *config.Config {
 // start runs a daemon until the test ends and waits for its admin socket.
 func start(t *testing.T, cfg *config.Config) {
 	t.Helper()
-	d, err := New(context.Background(), Options{Config: cfg, Version: "test"})
+	startWith(t, Options{Config: cfg, Version: "test"})
+}
+
+// startWith is start with full options; it returns a function that stops the daemon
+// early (it also stops at the end of the test).
+func startWith(t *testing.T, opts Options) (stop func()) {
+	t.Helper()
+	cfg := opts.Config
+	d, err := New(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- d.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("Run: %v", err)
-		}
-	})
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			cancel()
+			if err := <-done; err != nil {
+				t.Errorf("Run: %v", err)
+			}
+		})
+	}
+	t.Cleanup(stop)
 	waitForSocket(t, cfg.AdminSocket)
+	return stop
 }
 
 func waitForSocket(t *testing.T, path string) {

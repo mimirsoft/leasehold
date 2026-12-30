@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/mimirsoft/leasehold/internal/server"
@@ -27,6 +28,9 @@ import (
 var (
 	buildVendor string
 	buildPort   string
+	// buildVendorKeys is a comma-separated list of "lhpub1:..." keys. When set, they're
+	// the only keys licenses may be signed with, and runtime pinning is disabled.
+	buildVendorKeys string
 )
 
 func main() {
@@ -70,7 +74,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	d, err := server.New(ctx, server.Options{Config: cfg, Logger: logger, Version: version.Version})
+	var vendorKeys []string
+	for _, k := range strings.Split(buildVendorKeys, ",") {
+		if k = strings.TrimSpace(k); k != "" {
+			vendorKeys = append(vendorKeys, k)
+		}
+	}
+	d, err := server.New(ctx, server.Options{Config: cfg, Logger: logger, Version: version.Version, VendorKeys: vendorKeys})
 	if err != nil {
 		return err
 	}

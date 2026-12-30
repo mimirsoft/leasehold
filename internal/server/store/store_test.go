@@ -109,3 +109,29 @@ func TestTightensLoosePermissions(t *testing.T) {
 		t.Errorf("mode = %v, want 0600", fi.Mode().Perm())
 	}
 }
+
+func TestInstallBatch(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "leasehold.db"))
+	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	pins := []VendorKey{{KeyID: "k1", PublicKey: "lhpub1:A"}}
+	if err := s.Install(ctx, pins, []LicenseBlock{{"L1", []byte("a")}, {"L2", []byte("b")}}, at); err != nil {
+		t.Fatal(err)
+	}
+	// Identical re-install is fine.
+	if err := s.Install(ctx, nil, []LicenseBlock{{"L1", []byte("a")}}, at); err != nil {
+		t.Errorf("identical re-install: %v", err)
+	}
+	// A conflicting block aborts the whole batch, including its pins and new blocks.
+	err := s.Install(ctx, []VendorKey{{KeyID: "k2", PublicKey: "lhpub1:B"}},
+		[]LicenseBlock{{"L3", []byte("c")}, {"L1", []byte("different")}}, at)
+	if !errors.Is(err, ErrExists) {
+		t.Fatalf("conflicting install = %v, want ErrExists", err)
+	}
+	if n, _ := s.CountLicenses(ctx); n != 2 {
+		t.Errorf("licenses after failed batch = %d, want 2", n)
+	}
+	if keys, _ := s.VendorKeys(ctx); len(keys) != 1 {
+		t.Errorf("pins after failed batch = %v, want only k1", keys)
+	}
+}

@@ -9,6 +9,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"embed"
@@ -205,10 +206,55 @@ func (s *Store) VendorKeys(ctx context.Context) (map[string]string, error) {
 
 // InstalledLicense is one stored license block.
 type InstalledLicense struct {
-	LicenseID    string
-	Block        []byte
-	InstalledAt  time.Time
-	SupersededBy string
+	LicenseID   string
+	Block       []byte
+	InstalledAt time.Time
+}
+
+// VendorKey is a vendor key to pin.
+type VendorKey struct {
+	KeyID, PublicKey string
+}
+
+// LicenseBlock is a verified license block to install.
+type LicenseBlock struct {
+	LicenseID string
+	Block     []byte
+}
+
+// Install pins keys and stores license blocks in one transaction: a license file is
+// installed completely or not at all. Re-installing an identical block is a no-op;
+// a different block under an existing license id is ErrExists.
+func (s *Store) Install(ctx context.Context, pins []VendorKey, blocks []LicenseBlock, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	for _, k := range pins {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO vendor_keys (key_id, public_key, pinned_at) VALUES (?, ?, ?) ON CONFLICT (key_id) DO NOTHING",
+			k.KeyID, k.PublicKey, formatTime(at)); err != nil {
+			return err
+		}
+	}
+	for _, b := range blocks {
+		var existing []byte
+		err := tx.QueryRowContext(ctx, "SELECT block FROM licenses WHERE license_id = ?", b.LicenseID).Scan(&existing)
+		switch {
+		case err == nil && !bytes.Equal(existing, b.Block):
+			return fmt.Errorf("%w: a different license with id %s is installed", ErrExists, b.LicenseID)
+		case err == nil:
+			continue // identical re-install
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO licenses (license_id, block, installed_at) VALUES (?, ?, ?)", b.LicenseID, b.Block, formatTime(at)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // InstallLicense stores a verified license block.
@@ -224,7 +270,7 @@ func (s *Store) InstallLicense(ctx context.Context, licenseID string, block []by
 // Licenses returns all installed licenses, oldest first.
 func (s *Store) Licenses(ctx context.Context) ([]InstalledLicense, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT license_id, block, installed_at, COALESCE(superseded_by, '') FROM licenses ORDER BY installed_at, license_id")
+		"SELECT license_id, block, installed_at FROM licenses ORDER BY installed_at, license_id")
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +279,7 @@ func (s *Store) Licenses(ctx context.Context) ([]InstalledLicense, error) {
 	for rows.Next() {
 		var l InstalledLicense
 		var at string
-		if err := rows.Scan(&l.LicenseID, &l.Block, &at, &l.SupersededBy); err != nil {
+		if err := rows.Scan(&l.LicenseID, &l.Block, &at); err != nil {
 			return nil, err
 		}
 		if l.InstalledAt, err = parseTime(at); err != nil {

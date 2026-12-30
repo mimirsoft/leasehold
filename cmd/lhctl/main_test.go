@@ -46,7 +46,7 @@ func TestStatusAgainstDaemon(t *testing.T) {
 		errOut.Reset()
 		time.Sleep(10 * time.Millisecond)
 	}
-	for _, want := range []string{"acme", "v0.0.0-test", "not activated yet", "licenses installed:  0", cfg.DataDir} {
+	for _, want := range []string{"acme", "v0.0.0-test", "instance key:", "licenses installed:  0 (run lhctl activation-request", cfg.DataDir} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("status output lacks %q:\n%s", want, out.String())
 		}
@@ -61,7 +61,7 @@ func TestErrors(t *testing.T) {
 	if code := run(nil, &out, &errOut); code != 2 {
 		t.Errorf("no args: exit %d", code)
 	}
-	if code := run([]string{"bogus"}, &out, &errOut); code != 1 {
+	if code := run([]string{"bogus"}, &out, &errOut); code != 2 {
 		t.Errorf("unknown command: exit %d", code)
 	}
 }

@@ -172,6 +172,525 @@ func (x *StatusResponse) GetListenAddress() string {
 	return ""
 }
 
+type GenerateActivationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GenerateActivationRequest) Reset() {
+	*x = GenerateActivationRequest{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GenerateActivationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GenerateActivationRequest) ProtoMessage() {}
+
+func (x *GenerateActivationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GenerateActivationRequest.ProtoReflect.Descriptor instead.
+func (*GenerateActivationRequest) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{2}
+}
+
+type GenerateActivationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The armored activation request (.lhreq) to send to the vendor.
+	Request []byte `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	// Component kinds and counts in the fingerprint (never values).
+	ComponentKinds map[string]int32 `protobuf:"bytes,2,rep,name=component_kinds,json=componentKinds,proto3" json:"component_kinds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	Virtualization string           `protobuf:"bytes,3,opt,name=virtualization,proto3" json:"virtualization,omitempty"`
+	// Whether root-only identifiers were readable (CAP_DAC_READ_SEARCH).
+	Privileged bool `protobuf:"varint,4,opt,name=privileged,proto3" json:"privileged,omitempty"`
+	// Why expected components are missing, for diagnostics.
+	Notes         []string `protobuf:"bytes,5,rep,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GenerateActivationResponse) Reset() {
+	*x = GenerateActivationResponse{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GenerateActivationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GenerateActivationResponse) ProtoMessage() {}
+
+func (x *GenerateActivationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GenerateActivationResponse.ProtoReflect.Descriptor instead.
+func (*GenerateActivationResponse) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GenerateActivationResponse) GetRequest() []byte {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+func (x *GenerateActivationResponse) GetComponentKinds() map[string]int32 {
+	if x != nil {
+		return x.ComponentKinds
+	}
+	return nil
+}
+
+func (x *GenerateActivationResponse) GetVirtualization() string {
+	if x != nil {
+		return x.Virtualization
+	}
+	return ""
+}
+
+func (x *GenerateActivationResponse) GetPrivileged() bool {
+	if x != nil {
+		return x.Privileged
+	}
+	return false
+}
+
+func (x *GenerateActivationResponse) GetNotes() []string {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+type InstallLicenseRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A license file: one or more armored blocks.
+	File []byte `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
+	// Reference build only: the vendor public key ("lhpub1:...") to pin. Required on the
+	// first install; vendor builds have their keys compiled in and reject this.
+	VendorKey     string `protobuf:"bytes,2,opt,name=vendor_key,json=vendorKey,proto3" json:"vendor_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstallLicenseRequest) Reset() {
+	*x = InstallLicenseRequest{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstallLicenseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstallLicenseRequest) ProtoMessage() {}
+
+func (x *InstallLicenseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstallLicenseRequest.ProtoReflect.Descriptor instead.
+func (*InstallLicenseRequest) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *InstallLicenseRequest) GetFile() []byte {
+	if x != nil {
+		return x.File
+	}
+	return nil
+}
+
+func (x *InstallLicenseRequest) GetVendorKey() string {
+	if x != nil {
+		return x.VendorKey
+	}
+	return ""
+}
+
+type InstallLicenseResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Installed []*LicenseStatus       `protobuf:"bytes,1,rep,name=installed,proto3" json:"installed,omitempty"`
+	// Key id pinned by this call, if any.
+	PinnedKeyId   string `protobuf:"bytes,2,opt,name=pinned_key_id,json=pinnedKeyId,proto3" json:"pinned_key_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstallLicenseResponse) Reset() {
+	*x = InstallLicenseResponse{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstallLicenseResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstallLicenseResponse) ProtoMessage() {}
+
+func (x *InstallLicenseResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstallLicenseResponse.ProtoReflect.Descriptor instead.
+func (*InstallLicenseResponse) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *InstallLicenseResponse) GetInstalled() []*LicenseStatus {
+	if x != nil {
+		return x.Installed
+	}
+	return nil
+}
+
+func (x *InstallLicenseResponse) GetPinnedKeyId() string {
+	if x != nil {
+		return x.PinnedKeyId
+	}
+	return ""
+}
+
+type ListLicensesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListLicensesRequest) Reset() {
+	*x = ListLicensesRequest{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListLicensesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListLicensesRequest) ProtoMessage() {}
+
+func (x *ListLicensesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListLicensesRequest.ProtoReflect.Descriptor instead.
+func (*ListLicensesRequest) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{6}
+}
+
+type ListLicensesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Licenses      []*LicenseStatus       `protobuf:"bytes,1,rep,name=licenses,proto3" json:"licenses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListLicensesResponse) Reset() {
+	*x = ListLicensesResponse{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListLicensesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListLicensesResponse) ProtoMessage() {}
+
+func (x *ListLicensesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListLicensesResponse.ProtoReflect.Descriptor instead.
+func (*ListLicensesResponse) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListLicensesResponse) GetLicenses() []*LicenseStatus {
+	if x != nil {
+		return x.Licenses
+	}
+	return nil
+}
+
+// LicenseStatus is an installed license and the result of evaluating it now.
+type LicenseStatus struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	LicenseId    string                 `protobuf:"bytes,1,opt,name=license_id,json=licenseId,proto3" json:"license_id,omitempty"`
+	Product      string                 `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
+	CustomerId   string                 `protobuf:"bytes,3,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	CustomerName string                 `protobuf:"bytes,4,opt,name=customer_name,json=customerName,proto3" json:"customer_name,omitempty"`
+	Active       bool                   `protobuf:"varint,5,opt,name=active,proto3" json:"active,omitempty"`
+	// Why the license is inactive; empty when active.
+	InactiveReason string `protobuf:"bytes,6,opt,name=inactive_reason,json=inactiveReason,proto3" json:"inactive_reason,omitempty"`
+	// Expiry; unset for perpetual licenses.
+	NotAfter *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=not_after,json=notAfter,proto3" json:"not_after,omitempty"`
+	Features []*FeatureSummary      `protobuf:"bytes,8,rep,name=features,proto3" json:"features,omitempty"`
+	// Host match against this server: capped score, minimum, and total weight.
+	MatchScore int32 `protobuf:"varint,9,opt,name=match_score,json=matchScore,proto3" json:"match_score,omitempty"`
+	MatchMin   int32 `protobuf:"varint,10,opt,name=match_min,json=matchMin,proto3" json:"match_min,omitempty"`
+	MatchTotal int32 `protobuf:"varint,11,opt,name=match_total,json=matchTotal,proto3" json:"match_total,omitempty"`
+	// license_id of the license that replaced this one, if any.
+	SupersededBy string `protobuf:"bytes,12,opt,name=superseded_by,json=supersededBy,proto3" json:"superseded_by,omitempty"`
+	// Non-fatal observations (for example, renewal not yet enforced).
+	Notes         []string `protobuf:"bytes,13,rep,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LicenseStatus) Reset() {
+	*x = LicenseStatus{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LicenseStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LicenseStatus) ProtoMessage() {}
+
+func (x *LicenseStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LicenseStatus.ProtoReflect.Descriptor instead.
+func (*LicenseStatus) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *LicenseStatus) GetLicenseId() string {
+	if x != nil {
+		return x.LicenseId
+	}
+	return ""
+}
+
+func (x *LicenseStatus) GetProduct() string {
+	if x != nil {
+		return x.Product
+	}
+	return ""
+}
+
+func (x *LicenseStatus) GetCustomerId() string {
+	if x != nil {
+		return x.CustomerId
+	}
+	return ""
+}
+
+func (x *LicenseStatus) GetCustomerName() string {
+	if x != nil {
+		return x.CustomerName
+	}
+	return ""
+}
+
+func (x *LicenseStatus) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *LicenseStatus) GetInactiveReason() string {
+	if x != nil {
+		return x.InactiveReason
+	}
+	return ""
+}
+
+func (x *LicenseStatus) GetNotAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NotAfter
+	}
+	return nil
+}
+
+func (x *LicenseStatus) GetFeatures() []*FeatureSummary {
+	if x != nil {
+		return x.Features
+	}
+	return nil
+}
+
+func (x *LicenseStatus) GetMatchScore() int32 {
+	if x != nil {
+		return x.MatchScore
+	}
+	return 0
+}
+
+func (x *LicenseStatus) GetMatchMin() int32 {
+	if x != nil {
+		return x.MatchMin
+	}
+	return 0
+}
+
+func (x *LicenseStatus) GetMatchTotal() int32 {
+	if x != nil {
+		return x.MatchTotal
+	}
+	return 0
+}
+
+func (x *LicenseStatus) GetSupersededBy() string {
+	if x != nil {
+		return x.SupersededBy
+	}
+	return ""
+}
+
+func (x *LicenseStatus) GetNotes() []string {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+type FeatureSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Seats; 0 means unlimited.
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	VersionMax    string                 `protobuf:"bytes,3,opt,name=version_max,json=versionMax,proto3" json:"version_max,omitempty"`
+	NotAfter      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=not_after,json=notAfter,proto3" json:"not_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FeatureSummary) Reset() {
+	*x = FeatureSummary{}
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FeatureSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FeatureSummary) ProtoMessage() {}
+
+func (x *FeatureSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_leasehold_admin_v1alpha_admin_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FeatureSummary.ProtoReflect.Descriptor instead.
+func (*FeatureSummary) Descriptor() ([]byte, []int) {
+	return file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *FeatureSummary) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FeatureSummary) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *FeatureSummary) GetVersionMax() string {
+	if x != nil {
+		return x.VersionMax
+	}
+	return ""
+}
+
+func (x *FeatureSummary) GetNotAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NotAfter
+	}
+	return nil
+}
+
 var File_leasehold_admin_v1alpha_admin_proto protoreflect.FileDescriptor
 
 const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
@@ -187,9 +706,59 @@ const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\x0eschema_version\x18\x05 \x01(\x03R\rschemaVersion\x12-\n" +
 	"\x12licenses_installed\x18\x06 \x01(\x03R\x11licensesInstalled\x12\x19\n" +
 	"\bdata_dir\x18\a \x01(\tR\adataDir\x12%\n" +
-	"\x0elisten_address\x18\b \x01(\tR\rlistenAddress2n\n" +
+	"\x0elisten_address\x18\b \x01(\tR\rlistenAddress\"\x1b\n" +
+	"\x19GenerateActivationRequest\"\xc9\x02\n" +
+	"\x1aGenerateActivationResponse\x12\x18\n" +
+	"\arequest\x18\x01 \x01(\fR\arequest\x12p\n" +
+	"\x0fcomponent_kinds\x18\x02 \x03(\v2G.leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntryR\x0ecomponentKinds\x12&\n" +
+	"\x0evirtualization\x18\x03 \x01(\tR\x0evirtualization\x12\x1e\n" +
+	"\n" +
+	"privileged\x18\x04 \x01(\bR\n" +
+	"privileged\x12\x14\n" +
+	"\x05notes\x18\x05 \x03(\tR\x05notes\x1aA\n" +
+	"\x13ComponentKindsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"J\n" +
+	"\x15InstallLicenseRequest\x12\x12\n" +
+	"\x04file\x18\x01 \x01(\fR\x04file\x12\x1d\n" +
+	"\n" +
+	"vendor_key\x18\x02 \x01(\tR\tvendorKey\"\x82\x01\n" +
+	"\x16InstallLicenseResponse\x12D\n" +
+	"\tinstalled\x18\x01 \x03(\v2&.leasehold.admin.v1alpha.LicenseStatusR\tinstalled\x12\"\n" +
+	"\rpinned_key_id\x18\x02 \x01(\tR\vpinnedKeyId\"\x15\n" +
+	"\x13ListLicensesRequest\"Z\n" +
+	"\x14ListLicensesResponse\x12B\n" +
+	"\blicenses\x18\x01 \x03(\v2&.leasehold.admin.v1alpha.LicenseStatusR\blicenses\"\xe7\x03\n" +
+	"\rLicenseStatus\x12\x1d\n" +
+	"\n" +
+	"license_id\x18\x01 \x01(\tR\tlicenseId\x12\x18\n" +
+	"\aproduct\x18\x02 \x01(\tR\aproduct\x12\x1f\n" +
+	"\vcustomer_id\x18\x03 \x01(\tR\n" +
+	"customerId\x12#\n" +
+	"\rcustomer_name\x18\x04 \x01(\tR\fcustomerName\x12\x16\n" +
+	"\x06active\x18\x05 \x01(\bR\x06active\x12'\n" +
+	"\x0finactive_reason\x18\x06 \x01(\tR\x0einactiveReason\x127\n" +
+	"\tnot_after\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bnotAfter\x12C\n" +
+	"\bfeatures\x18\b \x03(\v2'.leasehold.admin.v1alpha.FeatureSummaryR\bfeatures\x12\x1f\n" +
+	"\vmatch_score\x18\t \x01(\x05R\n" +
+	"matchScore\x12\x1b\n" +
+	"\tmatch_min\x18\n" +
+	" \x01(\x05R\bmatchMin\x12\x1f\n" +
+	"\vmatch_total\x18\v \x01(\x05R\n" +
+	"matchTotal\x12#\n" +
+	"\rsuperseded_by\x18\f \x01(\tR\fsupersededBy\x12\x14\n" +
+	"\x05notes\x18\r \x03(\tR\x05notes\"\x94\x01\n" +
+	"\x0eFeatureSummary\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\x12\x1f\n" +
+	"\vversion_max\x18\x03 \x01(\tR\n" +
+	"versionMax\x127\n" +
+	"\tnot_after\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bnotAfter2\xd2\x03\n" +
 	"\fAdminService\x12^\n" +
-	"\x06Status\x12&.leasehold.admin.v1alpha.StatusRequest\x1a'.leasehold.admin.v1alpha.StatusResponse\"\x03\x90\x02\x01B\xf0\x01\n" +
+	"\x06Status\x12&.leasehold.admin.v1alpha.StatusRequest\x1a'.leasehold.admin.v1alpha.StatusResponse\"\x03\x90\x02\x01\x12}\n" +
+	"\x12GenerateActivation\x122.leasehold.admin.v1alpha.GenerateActivationRequest\x1a3.leasehold.admin.v1alpha.GenerateActivationResponse\x12q\n" +
+	"\x0eInstallLicense\x12..leasehold.admin.v1alpha.InstallLicenseRequest\x1a/.leasehold.admin.v1alpha.InstallLicenseResponse\x12p\n" +
+	"\fListLicenses\x12,.leasehold.admin.v1alpha.ListLicensesRequest\x1a-.leasehold.admin.v1alpha.ListLicensesResponse\"\x03\x90\x02\x01B\xf0\x01\n" +
 	"\x1bcom.leasehold.admin.v1alphaB\n" +
 	"AdminProtoP\x01ZGgithub.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha;adminv1alpha\xa2\x02\x03LAX\xaa\x02\x17Leasehold.Admin.V1alpha\xca\x02\x17Leasehold\\Admin\\V1alpha\xe2\x02#Leasehold\\Admin\\V1alpha\\GPBMetadata\xea\x02\x19Leasehold::Admin::V1alphab\x06proto3"
 
@@ -205,21 +774,42 @@ func file_leasehold_admin_v1alpha_admin_proto_rawDescGZIP() []byte {
 	return file_leasehold_admin_v1alpha_admin_proto_rawDescData
 }
 
-var file_leasehold_admin_v1alpha_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_leasehold_admin_v1alpha_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_leasehold_admin_v1alpha_admin_proto_goTypes = []any{
-	(*StatusRequest)(nil),         // 0: leasehold.admin.v1alpha.StatusRequest
-	(*StatusResponse)(nil),        // 1: leasehold.admin.v1alpha.StatusResponse
-	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
+	(*StatusRequest)(nil),              // 0: leasehold.admin.v1alpha.StatusRequest
+	(*StatusResponse)(nil),             // 1: leasehold.admin.v1alpha.StatusResponse
+	(*GenerateActivationRequest)(nil),  // 2: leasehold.admin.v1alpha.GenerateActivationRequest
+	(*GenerateActivationResponse)(nil), // 3: leasehold.admin.v1alpha.GenerateActivationResponse
+	(*InstallLicenseRequest)(nil),      // 4: leasehold.admin.v1alpha.InstallLicenseRequest
+	(*InstallLicenseResponse)(nil),     // 5: leasehold.admin.v1alpha.InstallLicenseResponse
+	(*ListLicensesRequest)(nil),        // 6: leasehold.admin.v1alpha.ListLicensesRequest
+	(*ListLicensesResponse)(nil),       // 7: leasehold.admin.v1alpha.ListLicensesResponse
+	(*LicenseStatus)(nil),              // 8: leasehold.admin.v1alpha.LicenseStatus
+	(*FeatureSummary)(nil),             // 9: leasehold.admin.v1alpha.FeatureSummary
+	nil,                                // 10: leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
+	(*timestamppb.Timestamp)(nil),      // 11: google.protobuf.Timestamp
 }
 var file_leasehold_admin_v1alpha_admin_proto_depIdxs = []int32{
-	2, // 0: leasehold.admin.v1alpha.StatusResponse.started_at:type_name -> google.protobuf.Timestamp
-	0, // 1: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
-	1, // 2: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	11, // 0: leasehold.admin.v1alpha.StatusResponse.started_at:type_name -> google.protobuf.Timestamp
+	10, // 1: leasehold.admin.v1alpha.GenerateActivationResponse.component_kinds:type_name -> leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
+	8,  // 2: leasehold.admin.v1alpha.InstallLicenseResponse.installed:type_name -> leasehold.admin.v1alpha.LicenseStatus
+	8,  // 3: leasehold.admin.v1alpha.ListLicensesResponse.licenses:type_name -> leasehold.admin.v1alpha.LicenseStatus
+	11, // 4: leasehold.admin.v1alpha.LicenseStatus.not_after:type_name -> google.protobuf.Timestamp
+	9,  // 5: leasehold.admin.v1alpha.LicenseStatus.features:type_name -> leasehold.admin.v1alpha.FeatureSummary
+	11, // 6: leasehold.admin.v1alpha.FeatureSummary.not_after:type_name -> google.protobuf.Timestamp
+	0,  // 7: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
+	2,  // 8: leasehold.admin.v1alpha.AdminService.GenerateActivation:input_type -> leasehold.admin.v1alpha.GenerateActivationRequest
+	4,  // 9: leasehold.admin.v1alpha.AdminService.InstallLicense:input_type -> leasehold.admin.v1alpha.InstallLicenseRequest
+	6,  // 10: leasehold.admin.v1alpha.AdminService.ListLicenses:input_type -> leasehold.admin.v1alpha.ListLicensesRequest
+	1,  // 11: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
+	3,  // 12: leasehold.admin.v1alpha.AdminService.GenerateActivation:output_type -> leasehold.admin.v1alpha.GenerateActivationResponse
+	5,  // 13: leasehold.admin.v1alpha.AdminService.InstallLicense:output_type -> leasehold.admin.v1alpha.InstallLicenseResponse
+	7,  // 14: leasehold.admin.v1alpha.AdminService.ListLicenses:output_type -> leasehold.admin.v1alpha.ListLicensesResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_leasehold_admin_v1alpha_admin_proto_init() }
@@ -233,7 +823,7 @@ func file_leasehold_admin_v1alpha_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_leasehold_admin_v1alpha_admin_proto_rawDesc), len(file_leasehold_admin_v1alpha_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

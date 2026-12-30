@@ -17,10 +17,10 @@ CREATE TABLE vendor_keys (
 ) STRICT;
 
 -- Installed licenses: one row per signed block, stored exactly as received, so it can
--- be re-verified at every start and served to clients byte for byte.
+-- be re-verified at every start and served to clients byte for byte. Supersession is
+-- not stored: it's derived from the signed "supersedes" lists of verified licenses.
 CREATE TABLE licenses (
-    license_id    TEXT PRIMARY KEY,
-    block         BLOB NOT NULL,
-    installed_at  TEXT NOT NULL,
-    superseded_by TEXT REFERENCES licenses (license_id)
+    license_id   TEXT PRIMARY KEY,
+    block        BLOB NOT NULL,
+    installed_at TEXT NOT NULL
 ) STRICT;
