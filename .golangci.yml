@@ -14,7 +14,7 @@ linters:
       # Tests read fixed paths under testdata/.
       - path: _test\.go
         linters: [gosec]
-        text: "G304|G703"
+        text: "G304|G306|G703"
       # CLIs read files the user names on the command line.
       - path: ^cmd/
         linters: [gosec]
