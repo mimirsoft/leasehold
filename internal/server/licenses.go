@@ -82,6 +82,7 @@ func (d *Daemon) installLicense(ctx context.Context, file []byte, vendorKey stri
 	}
 
 	var toStore []store.LicenseBlock
+	var newest *license.License
 	usedCandidate := false
 	for i, b := range blocks {
 		v, err := license.Verify(b, ring)
@@ -95,6 +96,9 @@ func (d *Daemon) installLicense(ctx context.Context, file []byte, vendorKey stri
 		if !l.Binding.InstanceKey.Equal(d.instKey()) {
 			return nil, invalid("license %s was issued for another leaseholdd instance (key %s); this server's instance key is %s. Send the vendor an activation request from this server",
 				l.LicenseID, l.Binding.InstanceKey.ID(), d.instKey().ID())
+		}
+		if newest == nil || l.IssuedAt.After(newest.IssuedAt.Time) {
+			newest = l
 		}
 		if candidate != nil && v.KeyID == license.KeyID(candidate) {
 			usedCandidate = true
@@ -113,6 +117,7 @@ func (d *Daemon) installLicense(ctx context.Context, file []byte, vendorKey stri
 		pins = append(pins, store.VendorKey{KeyID: license.KeyID(candidate), PublicKey: license.EncodePublicKey(candidate)})
 		resp.PinnedKeyId = license.KeyID(candidate)
 	}
+	d.reanchorClock(ctx, newest)
 	if err := d.store.Install(ctx, pins, toStore, d.now()); err != nil {
 		if errors.Is(err, store.ErrExists) {
 			return nil, connect.NewError(connect.CodeAlreadyExists, err.Error())
@@ -169,7 +174,6 @@ func (d *Daemon) evaluateLicenses(ctx context.Context) ([]*adminv1.LicenseStatus
 		return nil, nil, err
 	}
 	current := fp.Hashed(d.cfg.Vendor)
-	now := d.now()
 
 	verified := map[string]*license.License{}
 	verifyErr := map[string]error{}
@@ -186,6 +190,9 @@ func (d *Daemon) evaluateLicenses(ctx context.Context) ([]*adminv1.LicenseStatus
 		}
 		verifyErr[il.LicenseID] = err
 	}
+	d.setLicenseFloor(verified)
+	clock := d.checkClock(ctx)
+	now := clock.Verified
 	// Supersession comes from signed lists, so only verified licenses count.
 	supersededBy := map[string]string{}
 	for _, l := range verified {
@@ -203,7 +210,7 @@ func (d *Daemon) evaluateLicenses(ctx context.Context) ([]*adminv1.LicenseStatus
 				InactiveReason: fmt.Sprintf("does not verify: %v", verifyErr[il.LicenseID])})
 			continue
 		}
-		st, problem := d.evaluate(l, supersededBy[il.LicenseID], fp, current, now)
+		st, problem := d.evaluate(l, supersededBy[il.LicenseID], fp, current, clock.Problem, now)
 		out = append(out, st)
 		// Superseded licenses are left out entirely, so a denial never blames them.
 		if supersededBy[il.LicenseID] == "" {
@@ -280,7 +287,8 @@ func componentSet(cs []license.HostComponent) string {
 // evaluate applies the runtime checks of design §6 to one verified license. It also
 // returns the problem apart from the time window (which the lease engine checks on
 // every request), empty if there's none.
-func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fingerprint, current []license.HostComponent, now time.Time) (*adminv1.LicenseStatus, string) {
+func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fingerprint, current []license.HostComponent,
+	clockProblem string, now time.Time) (*adminv1.LicenseStatus, string) {
 	h := l.Binding.HostID
 	m := hostid.Match(h, current)
 	st := &adminv1.LicenseStatus{
@@ -325,6 +333,8 @@ func (d *Daemon) evaluate(l *license.License, supersededBy string, fp *hostid.Fi
 		if len(m.Missing) > 0 {
 			reason += fmt.Sprintf(" (changed: %s)", kindList(m.Missing))
 		}
+	case clockProblem != "":
+		reason = clockProblem
 	default:
 		if v := d.denyingViolation(l); v != nil {
 			reason = fmt.Sprintf("integrity violation under on_fork: deny (%s detected %s, integrity event %d; see lhctl integrity): "+

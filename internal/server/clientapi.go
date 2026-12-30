@@ -54,7 +54,8 @@ func (d *Daemon) entitlements() ([]leases.Entitlement, string) {
 	return d.ents, d.entProblem
 }
 
-// maintain sweeps expired leases and re-evaluates the licenses.
+// maintain sweeps expired leases and re-evaluates the licenses, which also runs the
+// clock guard.
 func (d *Daemon) maintain(ctx context.Context) {
 	swept, err := d.engine.Sweep(ctx, d.now())
 	if err != nil {
@@ -283,13 +284,18 @@ func (s *leaseService) Checkout(ctx context.Context, req *leasev1.CheckoutReques
 	peer := peerAddress(ctx)
 	// Evidence first: under on_fork: deny, a finding must stop this very checkout.
 	s.d.checkEvidence(ctx, req.GetLastSessionCertificate(), req.GetLastToken(), peer)
+	c := req.GetClient()
+	if ct := req.GetClientTime(); ct != nil && ct.CheckValid() == nil {
+		// Keyed by the observed address and reported host: clients behind one NAT count
+		// separately, and one client counts once however often it checks out.
+		s.d.clock.Witness(peer+" "+c.GetHost(), ct.AsTime())
+	}
 	now := s.d.now()
 	ents, problem := s.d.entitlements()
 	if problem != "" {
 		return &leasev1.CheckoutResponse{Result: &leasev1.CheckoutResponse_Denial{Denial: &leasev1.Denial{
 			Reason: leasev1.DenialReason_DENIAL_REASON_LICENSE_INACTIVE, Detail: problem}}}, nil
 	}
-	c := req.GetClient()
 	r := leases.Request{
 		Product: req.GetProduct(), Feature: req.GetFeature(), Version: req.GetVersion(),
 		Count: int(req.GetCount()), Nonce: req.GetClientNonce(),

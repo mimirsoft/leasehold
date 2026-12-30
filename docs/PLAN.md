@@ -85,7 +85,7 @@ docs/             plan, features, ADRs, specs
 - [x] Lease tokens signed by the session key (`pkg/lease`), carrying the event-chain position
 - [x] TLS pinned via the session certificate (`pkg/client`: per-connection pin check, rotation, token verification)
 - [x] One-license-one-server: host binding, hash-chained event log, fork/rollback detection via client witnesses, signed LAN beacon, `on_fork: deny`, `lhctl integrity [ack]`
-- [ ] Clock-rollback detection
+- [x] Clock-rollback detection (verified time from a persisted high-water mark and the monotonic clock, file-time and license evidence, client-clock warnings, `CLOCK_TAMPERED`)
 - [ ] Short-lived license validity + renewal certificates ([design/license-renewal.md](design/license-renewal.md)): renewal key per customer, `lhctl renewal-request`, `lh-vendor renew`, server + SDK enforcement, expiry alerts
 - [ ] Go SDK: discovery, checkout/heartbeat/checkin, `Lost()`, typed errors
 - [ ] `lhctl status | licenses | leases | revoke | activation-request | install | hostid | integrity`

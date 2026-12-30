@@ -162,10 +162,27 @@ func (c *cli) status(args []string) error {
 		}
 	}
 	fmt.Fprintf(tw, "integrity:\t%s\n", integrity)
+	fmt.Fprintf(tw, "clock:\t%s\n", clockLine(st))
+	if w := st.GetClockWarning(); w != "" {
+		fmt.Fprintf(tw, "\tWARNING: %s\n", w)
+	}
 	fmt.Fprintf(tw, "event chain:\t%d events\n", st.GetChainSeq())
 	fmt.Fprintf(tw, "LAN beacon:\t%s\n", st.GetBeacon())
 	fmt.Fprintf(tw, "data dir:\t%s (schema %d)\n", st.GetDataDir(), st.GetSchemaVersion())
 	return tw.Flush()
+}
+
+// clockLine summarizes the clock guard (design §9).
+func clockLine(st *adminv1.StatusResponse) string {
+	if p := st.GetClockProblem(); p != "" {
+		return p
+	}
+	sys, ver := st.GetSystemTime().AsTime(), st.GetVerifiedTime().AsTime()
+	if behind := ver.Sub(sys).Round(time.Second); behind > 0 {
+		return fmt.Sprintf("ok; the system clock is %s behind the verified time %s, which leaseholdd uses",
+			behind, ver.Format(time.RFC3339))
+	}
+	return "ok"
 }
 
 func (c *cli) activationRequest(args []string) error {

@@ -83,6 +83,15 @@ message StatusResponse {
   int64 integrity_unacknowledged = 19;
   // LAN beacon state, e.g. "multicast 239.255.76.72:7470" or "disabled".
   string beacon = 20;
+  // Clock guard (design §9): the verified time the daemon decides by, and the system
+  // clock it was compared with.
+  google.protobuf.Timestamp verified_time = 21;
+  google.protobuf.Timestamp system_time = 22;
+  // Starts with "CLOCK_TAMPERED:" when the system clock is behind its evidence by more
+  // than the tolerance; licenses are then inactive. Empty when the clock is fine.
+  string clock_problem = 23;
+  // Set when recent clients' clocks disagree with the server's (a warning only).
+  string clock_warning = 24;
 }
 
 message GenerateActivationRequest {}
