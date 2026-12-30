@@ -79,7 +79,8 @@ docs/             plan, features, ADRs, specs
 - [x] `proto/` v1alpha + connect-go v2 codegen (`make generate`)
 - [ ] `leaseholdd`: SQLite store, activation, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
 - [ ] Vendor builds (ADR-0008): `make vendor-build`, `lh-vendor customer init` / `build-secret` (per-customer, ADR-0007), baked-in customer keys, one vendor per daemon with per-vendor paths, units, and discovery
-- [ ] Instance key protection ([design/instance-key.md](design/instance-key.md)): `KeyStore`, threshold host sealing with the vendor secret, 24 h in-memory session keys, memory hygiene
+- [x] Instance key sealing ([design/instance-key.md](design/instance-key.md)): `KeyStore`, threshold host sealing with the sealing secret, reseal on license install
+- [ ] 24 h in-memory session keys, memory hygiene
 - [ ] Lease tokens signed by the session key; TLS pinned via the session certificate
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection

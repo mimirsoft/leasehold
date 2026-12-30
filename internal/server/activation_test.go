@@ -20,6 +20,7 @@ import (
 	"github.com/mimirsoft/leasehold/internal/server/adminclient"
 	"github.com/mimirsoft/leasehold/pkg/activation"
 	"github.com/mimirsoft/leasehold/pkg/hostid"
+	"github.com/mimirsoft/leasehold/pkg/instancekey"
 	"github.com/mimirsoft/leasehold/pkg/keystore"
 	"github.com/mimirsoft/leasehold/pkg/license"
 )
@@ -272,5 +273,82 @@ func TestActivationRefusedInContainer(t *testing.T) {
 	_, err := adminclient.New(cfg.AdminSocket).GenerateActivation(context.Background(), &adminv1.GenerateActivationRequest{})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "container") {
 		t.Errorf("activation in a container: %v", err)
+	}
+}
+
+func status(t *testing.T, c adminv1alphaconnect.AdminServiceClient) *adminv1.StatusResponse {
+	t.Helper()
+	st, err := c.Status(context.Background(), &adminv1.StatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func TestInstallResealsToLicenseBinding(t *testing.T) {
+	v := newVendor(t)
+	cfg := testConfig(t)
+	startWith(t, Options{Config: cfg, Host: fixtureHost(t, "x86-baremetal-nvme"), Now: clock(issueTime)})
+	c := adminclient.New(cfg.AdminSocket)
+	ks := &instancekey.SealedStore{Dir: cfg.DataDir, Vendor: "acme"}
+	if _, p, err := ks.Binding(context.Background()); err != nil || p.MinScore != 9 {
+		t.Fatalf("initial seal policy = %+v, %v; want the default min 9", p, err)
+	}
+	// The vendor chose a more lenient policy than the default for this customer.
+	lic, _ := v.issue(activate(t, c), "cust-1", spec+"policy: {min_score: 7}\n")
+	resp, err := install(c, lic, v.pub("cust-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range resp.GetInstalled()[0].GetNotes() {
+		if strings.Contains(n, "resealed") || strings.Contains(n, "could not") {
+			t.Errorf("unexpected reseal note: %s", n)
+		}
+	}
+	if _, p, err := ks.Binding(context.Background()); err != nil || p.MinScore != 7 || !p.RequireStrong {
+		t.Errorf("seal policy after install = %+v, %v; want min 7 with strong", p, err)
+	}
+	if st := status(t, c); !st.GetInstanceKeyUnlocks() || !strings.Contains(st.GetInstanceKeyStorage(), "sealed") {
+		t.Errorf("status after reseal = %v", st)
+	}
+}
+
+func TestSealedKeyAcrossHostsAndBuilds(t *testing.T) {
+	cfg := testConfig(t)
+	vendorSecret := bytes.Repeat([]byte{42}, 32)
+	stop := startWith(t, Options{Config: cfg, Host: fixtureHost(t, "x86-baremetal-nvme"), SealSecret: vendorSecret})
+	c := adminclient.New(cfg.AdminSocket)
+	if st := status(t, c); !st.GetInstanceKeyUnlocks() || !strings.Contains(st.GetInstanceKeyStorage(), "vendor secret") {
+		t.Fatalf("vendor build status = %v", st)
+	}
+	stop()
+
+	// The data directory moved to other hardware: the key doesn't unlock there.
+	stop = startWith(t, Options{Config: cfg, Host: fixtureHost(t, "x86-sata-lvm-luks"), SealSecret: vendorSecret})
+	if st := status(t, c); st.GetInstanceKeyUnlocks() || !strings.Contains(st.GetInstanceKeyProblem(), "cannot unseal") {
+		t.Errorf("status on other hardware = %v", st)
+	}
+	if _, err := c.GenerateActivation(context.Background(), &adminv1.GenerateActivationRequest{}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("activation on other hardware: %v", err)
+	}
+	stop()
+
+	// The open-source reference build on the original hardware: wrong sealing secret.
+	startWith(t, Options{Config: cfg, Host: fixtureHost(t, "x86-baremetal-nvme")})
+	if st := status(t, c); st.GetInstanceKeyUnlocks() || !strings.Contains(st.GetInstanceKeyProblem(), "different sealing secret") {
+		t.Errorf("status under the reference build = %v", st)
+	}
+}
+
+func TestNoInstanceKeyInContainer(t *testing.T) {
+	cfg := testConfig(t)
+	startWith(t, Options{Config: cfg, Host: fixtureHost(t, "docker")})
+	c := adminclient.New(cfg.AdminSocket)
+	st := status(t, c)
+	if st.GetInstanceKeyId() != "" || st.GetInstanceKeyUnlocks() || !strings.Contains(st.GetInstanceKeyProblem(), "container") {
+		t.Errorf("status in a container = %v", st)
+	}
+	if _, err := install(c, []byte("x"), ""); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("install without an instance key: %v", err)
 	}
 }

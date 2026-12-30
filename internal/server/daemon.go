@@ -17,6 +17,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -39,9 +40,11 @@ type Options struct {
 	Now func() time.Time
 	// Host is where the host fingerprint is read; nil uses the real system.
 	Host *hostid.Source
-	// KeyStore holds the instance key; nil uses an unsealed file in the data dir until
-	// sealed storage exists (task 7a).
+	// KeyStore holds the instance key; nil uses a SealedStore in the data dir.
 	KeyStore instancekey.KeyStore
+	// SealSecret is the sealing secret compiled into vendor builds (ADR-0007, per
+	// customer). Nil uses the reference build's public secret.
+	SealSecret []byte
 	// VendorKeys are compiled into vendor builds ("lhpub1:..."). When empty this is the
 	// reference build, which pins vendor keys on first install instead.
 	VendorKeys []string
@@ -57,10 +60,15 @@ type Daemon struct {
 	lock    *os.File
 	store   *store.Store
 
-	host        hostid.Source
-	keys        instancekey.KeyStore
+	host       hostid.Source
+	keys       instancekey.KeyStore
+	vendorKeys []ed25519.PublicKey // baked in; nil for the reference build
+
+	keyMu       sync.RWMutex // guards instanceKey and keyProblem
 	instanceKey license.PublicKey
-	vendorKeys  []ed25519.PublicKey // baked in; nil for the reference build
+	keyProblem  string     // why there's no instance key, if there isn't
+	ensureMu    sync.Mutex // serializes instance key creation
+	resealMu    sync.Mutex // serializes reseals
 }
 
 // New prepares the data directory: it takes the exclusive lock, then opens and
@@ -107,7 +115,7 @@ func New(ctx context.Context, opts Options) (*Daemon, error) {
 	}
 	d.keys = opts.KeyStore
 	if d.keys == nil {
-		d.keys = &instancekey.PlainFileStore{Dir: cfg.DataDir}
+		d.keys = &instancekey.SealedStore{Dir: cfg.DataDir, Vendor: cfg.Vendor, Secret: opts.SealSecret}
 	}
 	if err := d.ensureInstanceKey(ctx); err != nil {
 		_ = d.close()

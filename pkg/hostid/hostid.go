@@ -48,10 +48,10 @@ var weights = map[string]int{
 // so licenses from newer issuers with new kinds still verify.
 func Weight(kind string) int { return weights[kind] }
 
-// kindCap is the most a kind can contribute in total, however many components of that
+// KindCap is the most a kind can contribute in total, however many components of that
 // kind exist: MACs are capped at 2 points, and every other kind at its own weight (so
 // two RAID member disks, or product and board serials, count once).
-func kindCap(kind string) int {
+func KindCap(kind string) int {
 	if kind == KindMAC {
 		return 2
 	}

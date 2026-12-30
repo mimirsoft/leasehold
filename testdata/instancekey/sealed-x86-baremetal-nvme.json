@@ -1,0 +1,173 @@
+{
+  "format": 1,
+  "scheme": "lh-seal-v1",
+  "vendor": "acme",
+  "public_key": {
+    "alg": "ed25519",
+    "key": "La3rpjyOoDqKCUz79x/1Ir22j+RYXlk4pC7MGLMiS3Q="
+  },
+  "salt": "DNhydNZwhMqvDg02yEltt/71X+DhJXUKpgjV4g/8LRI=",
+  "bound": [
+    {
+      "kind": "disk-serial",
+      "hash": "pBcI4dKVwFpMEHGxaLBZlw"
+    },
+    {
+      "kind": "mac",
+      "hash": "1jKZ0rqIotZwexLg5LtTMA"
+    },
+    {
+      "kind": "mac",
+      "hash": "YIO7Q9bAGyZI0qzomyrwxw"
+    },
+    {
+      "kind": "machine-id",
+      "hash": "siQjmYBmcTch_34nfIGdfQ"
+    },
+    {
+      "kind": "smbios-uuid",
+      "hash": "8u2Zci76kDYnR1YVu1Ds_g"
+    },
+    {
+      "kind": "system-serial",
+      "hash": "GWq56v96vS-2HvDFfVphfQ"
+    },
+    {
+      "kind": "system-serial",
+      "hash": "qVI4cB4338Ocq4Vx889Vkg"
+    },
+    {
+      "kind": "volume-uuid",
+      "hash": "30n2BK1YYmH27eAzlzq3Tw"
+    }
+  ],
+  "threshold": 9,
+  "require_strong": true,
+  "shares": [
+    {
+      "index": 1,
+      "kind": "disk-serial",
+      "need": 1
+    },
+    {
+      "index": 2,
+      "kind": "disk-serial",
+      "need": 1
+    },
+    {
+      "index": 3,
+      "kind": "disk-serial",
+      "need": 1
+    },
+    {
+      "index": 4,
+      "kind": "mac",
+      "need": 1
+    },
+    {
+      "index": 5,
+      "kind": "mac",
+      "need": 2
+    },
+    {
+      "index": 6,
+      "kind": "machine-id",
+      "need": 1
+    },
+    {
+      "index": 7,
+      "kind": "machine-id",
+      "need": 1
+    },
+    {
+      "index": 8,
+      "kind": "smbios-uuid",
+      "need": 1
+    },
+    {
+      "index": 9,
+      "kind": "smbios-uuid",
+      "need": 1
+    },
+    {
+      "index": 10,
+      "kind": "smbios-uuid",
+      "need": 1
+    },
+    {
+      "index": 11,
+      "kind": "smbios-uuid",
+      "need": 1
+    },
+    {
+      "index": 12,
+      "kind": "system-serial",
+      "need": 1
+    },
+    {
+      "index": 13,
+      "kind": "system-serial",
+      "need": 1
+    },
+    {
+      "index": 14,
+      "kind": "system-serial",
+      "need": 1
+    },
+    {
+      "index": 15,
+      "kind": "volume-uuid",
+      "need": 1
+    }
+  ],
+  "components": [
+    {
+      "kind": "disk-serial",
+      "hash": "pBcI4dKVwFpMEHGxaLBZlw",
+      "nonce": "se+un5bXlAnHioLU",
+      "ciphertext": "Y9PPjeda9epnp0d6Zhxge+JnZmFcVGdi8W+ChuPW45mooPBOwTNnUyXIRrIkslZVFCYixDzOC3WGlSs+caud2haLudM2J/zauzGp5gkibYPJCimeNRmnFV3QVrLAymUdfg5nHtnR/Hz750//XNwVh96mYeMiUMiRdeAYcmQ7Dn0UlnWnXkc8PWtWziMUm4JgZjFmmEEG4XdEHj1xGvB/oC0lNo2D7+KZD4IXxbtvcKCStgVU50cSHxcwCV7dXztS1E7vGa3GS91+4LGBx0Bw6HuX1lgFj0fbW66cW664a5FZajEqOBgpjOFPA/Mps0R/DXTHNBz8Y2a+IXvmedzCchCaeEF8IsQg0kYhNgjIpxjvhhR7MFbn"
+    },
+    {
+      "kind": "mac",
+      "hash": "1jKZ0rqIotZwexLg5LtTMA",
+      "nonce": "Uvmcjiqu5wEDhNfw",
+      "ciphertext": "QTuP8FHtruioxyDd8ddthLiCRWfmAmSfR3gJFSi3RZtjFffZZLE+fD9crbNLAC1toRgwSw6GGRZ6O9xa4hKwpfd6j5T61BcGjOkPEfAhyC+DKLqI/rNPGI0RKjDjIMw0eKRnZV1HGHQqV99tvyNXjrisaJD6+C1KdOwAHSXE/m7oLCydAWcpAv30sam4S0jibLQkPWZG3khYsW3hGrM="
+    },
+    {
+      "kind": "mac",
+      "hash": "YIO7Q9bAGyZI0qzomyrwxw",
+      "nonce": "WUJHvP0QswVU9Usn",
+      "ciphertext": "oU58RNWpBBI7ne2e7JExoj6ySfJw/F2KQ/9yTqFGnZSyiWJUixhCoxdQLVTXjDTfqdibHCHbAYn7PKihs7C1ncgSwL4X/Xiz2iIH1e1JoS8XZVyBRbot2qmG6trV1qRpV4Hgp/+e8VuSE4eGyUX24wo7Qc2Kxaio542loUYwnEl0sH49ut4wylBJsn9WJhYAreXNPT33LkSt8BaZAYY="
+    },
+    {
+      "kind": "machine-id",
+      "hash": "siQjmYBmcTch_34nfIGdfQ",
+      "nonce": "Z8TRTGlaJ6ZBBXsZ",
+      "ciphertext": "/8DPWX5mPHNq7WvBUjG7GUk3j5ZgPG/3+bjZ6L/l27R6wm2qNfq2sbSy46BqXArS3ouZ9aJLr0GrJ0u/nDQhAbn4DQ/N8ZdtMXlVV+J936sVryiWhP0ubUmc+2kH7wvrAfc8XvQQ1tyon7LHfXJywmAInpOxvkW575y7bWyvCHJTMjh/UUFiLLVdg/TSBTHnMeK0zt1JHiGnxLJYepk="
+    },
+    {
+      "kind": "smbios-uuid",
+      "hash": "8u2Zci76kDYnR1YVu1Ds_g",
+      "nonce": "1FReNOEG/FnXuZjW",
+      "ciphertext": "ienVEFbZzMtjUGa64B1oZMiQAvJM0KhrDRoeiay6LUSt7DCLYCp8lLh7V+jhIfF/ZSPFbfFcJ7bSSHDOzqlPbeQTkj0tvEVjLRIKoAlEnZcwa0Zi886NAUpRMe6Qa41tJbK9Lq3HtOX80dsTxXyBD/9zGe3opx6nKEMvOD9MIVaiz3wkmaBzg5rP4i+17dyvaoJkKmAyDM9GTxj44eHtBxIkgraQA2C4Fxo8yyqxavvvw/Rjr1xkxwJ1TKDw6ELRhMnR4RaYrtIWeQLCwWJfNtMLnkQmuftKpatWacd7xxLJNXEKbFcD/kmbWcjICtv63cGaL60+kXNuVX5va6UALgEcJuL8Fz2Pa43YFdw4unLGVKnWxhT+lM06/pVrBgLtsIhQA0EtcoYfwbwrL7TKYWIgpmblz5OJZJ1y+co9RDXX96aUCHugEk/V1VOieE7cabZDme3dqByI8w=="
+    },
+    {
+      "kind": "system-serial",
+      "hash": "GWq56v96vS-2HvDFfVphfQ",
+      "nonce": "Y5aQ6qGyHb80i79Z",
+      "ciphertext": "YXUz7se4jT1XCYwfyIc1OJOlwYLFgyvf3RjqeuK6QLaz8s5SPMhJCCepi86xvNgjGVuG2ogD51otmdT92ZfT2hXjUPqecsK7aWfXjLapM4T9lGv6C5rHgps9pJgEeWSYYR5gvVwWX7RN0gllKtOn+C1FP+aCz9VlCvbgMVrHnvMLG/yw4+lY4bLGXShFe4qxeCnNOLrwJNdrGpcv2eqGL2Cq5q2yzhfV6Lkj28vjSs7QZUZ+xYgh0J7dodjUbJW3fDaE1WYtZEEdQLRjxQdXZXnCzHIDMDerkE5beH2SbktELn3MVaiLo5jJ7cWWAxNFjyld6YfF2x9moDuBx1tpuPISj1Nt1caVQRuMYjzjIthj2Mgarezv/CTq"
+    },
+    {
+      "kind": "system-serial",
+      "hash": "qVI4cB4338Ocq4Vx889Vkg",
+      "nonce": "0z5XMDJluDyPS2kt",
+      "ciphertext": "tAdQJSg++6XUby3a4+HcKdGgxbH1QC5VKydVx5b9/Nf0zF5o9E7kHrMZ1fhsF3KMm1zrcATbP8dVbFK+Q2k9P2bM4dOFeoZviHVvPQqBUfRFyf7V0q6LpzChVdlb/G7HTnzVT4IjgzXhaSkF9qxl+dqmMlVjEIlCrYgVL6aPIOEe2XrpY4GhgsAi+JYkq8mhouLrSNwifpfMfz/9BBfR7bnbk8peDTNP7ttTZ1wXZOC/2lY6PKkg2hAAd66Fqc/bfmJXgGVBp6kmqYHQfwu+765oh6GH8/aIAELJ52VbJrbJGv29+w7FVXR37cO/zz+e38d+lScm3wbyF/+bgwOSLZp/zqwmqfPdW73rFdT0Pn2L78G1x6BKSLcF"
+    },
+    {
+      "kind": "volume-uuid",
+      "hash": "30n2BK1YYmH27eAzlzq3Tw",
+      "nonce": "VeEUf/YS3Xn3DGYa",
+      "ciphertext": "qVpPVWDBAcfeq2wAmfDCyNMDSpb1vopOz4yiTHN1nl75jFzOt0hQef0xLU8OnCWgDfI0JMajFqonQ+G0EQWWM7WN3RC9VBmkmwdyXGZENTV2v6LDyzs0lyuWzsj7sg=="
+    }
+  ]
+}

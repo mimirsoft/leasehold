@@ -170,30 +170,58 @@ Goal: the key can be unsealed **only on the activated machine**, with the **same
 as the license policy** (D8: 60% of weight plus one strong component), and **only by code
 that knows the vendor secret**.
 
-**Sealing** happens at activation:
-1. Generate a random 32-byte seed `S`. The instance key is derived from it.
+**Sealing** (implemented in `pkg/instancekey/sealed.go`):
+1. Generate a random 32-byte seed `S`. The Ed25519 instance key is derived from it.
 2. Split it: `S = S_t ⊕ S_s`.
-3. **`S_t`, the threshold part:** split with Shamir secret sharing into `n` shares with
-   threshold `k`.
-   - `n` is the total bound weight; each component gets as many shares as its weight
-     (SMBIOS UUID 4, serial 3, disk 3, machine-id 2, volume 1, MAC 1, at most 2 MACs).
-   - `k = min_score`.
-4. **`S_s`, the strong part:** encrypt it separately under **each** strong component, so
-   any one strong match recovers it. This enforces `require_strong`.
-5. Each component's shares are encrypted with AES-256-GCM under
-   `K_i = HKDF(vendor_secret, salt=instance_salt, info="lh-seal-v1" ‖ kind ‖ raw_value)`.
-   The key comes from the **raw** value (for example the actual serial), not the hash that
-   appears in the license.
-6. Store the sealed blob: kinds, ciphertexts, salt, and parameters. **No raw values, no
-   hashes usable for unsealing.**
+3. **`S_t`, the threshold part:** split with Shamir secret sharing over GF(2⁸) into `n`
+   main shares with threshold `k = min_score`, where `n` is the capped weight of the
+   bound components. To make unsealing match `hostid.Match` **exactly**, including the
+   per-kind caps (two RAID disks count once, MACs at most 2 points), main shares are
+   assigned per kind: a kind with `m` components of weight `w` and cap `c` gets main
+   shares `t = 1 … min(c, m·w)`, and main share `t` is itself Shamir-split among that
+   kind's `m` components with threshold `⌈t/w⌉`. So `j` matching components of a kind
+   recover exactly `min(c, j·w)` main shares, the same number `hostid.Match` scores.
+4. **`S_s`, the strong part:** random if the policy requires a strong match (zero
+   otherwise), stored in **every** strong component's ciphertext, so any one strong match
+   recovers it.
+5. Each component's sub-shares (and `S_s`) are encrypted with AES-256-GCM under
+   `K_i = HKDF-SHA256(sealing_secret, salt, "lh-seal-v1" ‖ vendor ‖ kind ‖ raw_value)`,
+   with associated data binding the ciphertext to its file, position, and component. The
+   key comes from the **raw** value (the actual serial), not the salted hash that appears
+   in the license.
+6. Store `instance.sealed` (mode 0600): the bound component hashes (the same ones a
+   license holds), the policy, the share table, and ciphertexts. **No raw values.**
 
-**Unsealing** (at startup and at each session renewal):
-1. Collect the current raw components and derive each `K_i`.
-2. AES-GCM authentication tells us exactly which shares decrypt. Only matching components
-   decrypt their shares.
-3. With at least `k` shares and at least one strong component, recover `S_t` and `S_s`,
-   combine them into `S`, and derive the key. Otherwise unsealing fails, and the daemon
-   reports *which kinds* matched.
+**Unsealing:**
+1. Collect the current raw components; for each sealed component whose hash matches,
+   derive `K_i` and decrypt. Only matching components decrypt.
+2. Rebuild each main share that has enough sub-shares, then `S_t` from the main shares,
+   and XOR in `S_s` if required.
+3. Derive the public key and require it to equal `instance.pub`. The file's header (the
+   threshold, the strong flag) is **not trusted**: the real threshold is the polynomial's
+   degree, and too few shares interpolate to garbage that fails this check.
+4. On failure, report the score, the threshold, and *which kinds* matched or changed,
+   never values. "Identifiers match but nothing decrypts" is reported as a wrong sealing
+   secret (the wrong `leaseholdd` build).
+
+A test checks the equivalence exhaustively: on four fixture machines, under three
+policies, for every subset of changed identifiers, unsealing succeeds **if and only if**
+`hostid.Match` accepts the host. A committed vector
+(`testdata/instancekey/`) keeps old sealed files openable by future versions.
+
+**Reseal on license install.** The key is first sealed when `leaseholdd` starts, before
+any license exists, so it uses the default policy for the current fingerprint. When a
+license is installed, the daemon re-seals the key to the **newest active license's
+signed binding**: its component set and its policy (with active licenses of the same
+binding combined: the lowest `min_score`, and a strong match only if all require one).
+Without this, a vendor's more lenient policy would be defeated: the license would pass
+the host check after a hardware change while the key refused to unlock. Resealing first
+requires unsealing on the current host, and only components that are both present and in
+the signed binding are sealed to. The previous file is kept as `instance.sealed.prev`.
+
+**Containers and missing identifiers.** With no usable identifiers (for example inside a
+container, decision D4), no key is created. The daemon still starts, `lhctl status`
+explains why, and activation is refused.
 
 **What this achieves:**
 - The D8 policy is enforced **cryptographically**, not just by an `if` statement that a
@@ -204,10 +232,10 @@ that knows the vendor secret**.
 - The stock open-source build can't open a vendor build's sealed key, because it doesn't
   have the vendor secret.
 
-**No "healing."** The seal stays bound to the activation-time components, exactly like the
-license. If a successful unseal re-sealed with the current components, a machine could be
-replaced one part at a time and keep its identity forever. After a hardware change the
-customer reactivates, and that re-seals.
+**No "healing."** The seal is only ever bound to components the vendor signed. A
+successful unseal never re-seals to whatever is currently present; otherwise a machine
+could be replaced one part at a time and keep its identity forever. After a hardware
+change the customer reactivates, and installing the new license re-seals.
 
 ### 4.3 The sealing secret (per customer)
 - **One per customer** ([ADR-0007](../adr/0007-per-customer-vendor-keys.md)), generated

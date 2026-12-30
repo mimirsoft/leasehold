@@ -85,5 +85,5 @@ func totalWeight(components []license.HostComponent) int {
 }
 
 func capped(kind string, n int) int {
-	return min(kindCap(kind), n*Weight(kind))
+	return min(KindCap(kind), n*Weight(kind))
 }

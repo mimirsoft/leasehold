@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"formAt\":1,\"sCheme\":\"lh-seal-v1\",\"vendor\":\"acme\",\"puBliC_keY\":{\"Alg\":\"ed25519\",\"keY\":\"0000000000000000000000000000000000000000000=\"},\"sAlt\":\"0000000000000000000000000000000000000000000=\",\"threshold\":1,\"shAres\":[{\"indeX\":1,\"need\":1},{\"indeX\":2,\"need\":1},{\"indeX\":3,\"need\":1},{\"indeX\":4,\"need\":1},{\"indeX\":5,\"need\":1},{\"indeX\":6,\"need\":1},{\"indeX\":7,\"need\":1},{\"indeX\":8,\"need\":1},{\"indeX\":9,\"need\":1}],\"Components\":[{\"kind\":\"disk-serial\",\"hAsh\":\"pBcI4dKVwFpMEHGxaLBZlw\"}]}")
