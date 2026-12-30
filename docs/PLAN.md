@@ -81,7 +81,7 @@ docs/             plan, features, ADRs, specs
 - [ ] Vendor builds (ADR-0008): `make vendor-build`, `lh-vendor customer init` / `build-secret` (per-customer, ADR-0007), baked-in customer keys, one vendor per daemon with per-vendor paths, units, and discovery
 - [x] Instance key sealing ([design/instance-key.md](design/instance-key.md)): `KeyStore`, threshold host sealing with the sealing secret, reseal on license install
 - [x] 24 h in-memory session keys and certificates (`pkg/session`, `pkg/sigdoc`), rotation every 20 h
-- [ ] Memory hygiene (mlock, non-dumpable)
+- [x] Memory hygiene (`internal/secmem`: locked, non-dumpable key buffers; process non-dumpable, no core dumps)
 - [ ] Lease tokens signed by the session key; TLS pinned via the session certificate
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection

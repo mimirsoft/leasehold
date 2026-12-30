@@ -4,13 +4,12 @@ package server
 
 import (
 	"context"
-	"crypto/ed25519"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mimirsoft/leasehold/internal/server/adminclient"
-	"github.com/mimirsoft/leasehold/pkg/license"
 	"github.com/mimirsoft/leasehold/pkg/session"
 )
 
@@ -38,8 +37,13 @@ func TestSessionCertificateVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.SessionKey.Equal(license.Ed25519Key(cur.key.Public().(ed25519.PublicKey))) {
-		t.Error("certificate doesn't name the in-memory session key")
+	msg := []byte("lease token")
+	sig, err := cur.sign(msg)
+	if err != nil || c.SessionKey.Verify(msg, sig) != nil {
+		t.Errorf("certificate doesn't name the in-memory session key: %v", err)
+	}
+	if !cur.keyLocked() {
+		t.Log("session key not locked in RAM (RLIMIT_MEMLOCK too low in this environment)")
 	}
 	if err := c.CheckTLS(&cur.tlsKey.PublicKey); err != nil {
 		t.Errorf("certificate doesn't name the TLS key: %v", err)
@@ -59,7 +63,6 @@ func TestSessionRotationKeepsPreviousAndWipesOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, _, _ := d.sessions()
-	firstKey := first.key // same backing array; wipe clears it in place
 	if err := d.rotateSession(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -67,28 +70,21 @@ func TestSessionRotationKeepsPreviousAndWipesOlder(t *testing.T) {
 	if prev != first || cur == first {
 		t.Fatal("second rotation must move the first session to previous")
 	}
-	if allZero(firstKey) {
-		t.Fatal("previous session's key was wiped while it may still be in use")
+	if _, err := first.sign([]byte("m")); err != nil {
+		t.Fatalf("previous session must still sign: %v", err)
 	}
 	if err := d.rotateSession(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !allZero(firstKey) {
-		t.Error("a session two rotations old must be wiped")
+	// Two rotations old: wiped (its memory zeroed and unmapped), and signing with it is
+	// refused rather than touching released memory.
+	if _, err := first.sign([]byte("m")); !errors.Is(err, errSessionWiped) {
+		t.Errorf("signing with a wiped session: %v", err)
 	}
 	_ = d.Close()
 	if cur, prev, _ := d.sessions(); cur != nil || prev != nil {
 		t.Error("sessions survive Close")
 	}
-}
-
-func allZero(b []byte) bool {
-	for _, x := range b {
-		if x != 0 {
-			return false
-		}
-	}
-	return len(b) > 0
 }
 
 func TestSessionLoopRotates(t *testing.T) {

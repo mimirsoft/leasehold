@@ -22,6 +22,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/mimirsoft/leasehold/internal/issue"
+	"github.com/mimirsoft/leasehold/internal/secmem"
 	"github.com/mimirsoft/leasehold/internal/version"
 	"github.com/mimirsoft/leasehold/pkg/activation"
 	"github.com/mimirsoft/leasehold/pkg/hostid"
@@ -53,6 +54,10 @@ recipients, and decrypt with --identity-file <age identities file>.
 `
 
 func main() {
+	// lh-vendor decrypts customers' signing keys: keep them out of core dumps.
+	if err := secmem.HardenProcess(); err != nil {
+		fmt.Fprintln(os.Stderr, "lh-vendor: warning: could not disable core dumps:", err)
+	}
 	os.Exit(newApp().run(os.Args[1:]))
 }
 

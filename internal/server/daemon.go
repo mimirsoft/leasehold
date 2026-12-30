@@ -75,6 +75,7 @@ type Daemon struct {
 	bootNonce                           string
 	sessionLifetime, sessionRotateAfter time.Duration
 	rotateNow                           chan struct{}
+	warnUnlockedOnce                    sync.Once
 	sessMu                              sync.RWMutex // guards the fields below
 	current, previous                   *activeSession
 	sessionProblem                      string

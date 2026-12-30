@@ -176,7 +176,7 @@ func (s *SealedStore) Open(_ context.Context, host *hostid.Fingerprint) (Signer,
 		return nil, err
 	}
 	defer clear(seed)
-	return &edSigner{priv: ed25519.NewKeyFromSeed(seed)}, nil
+	return newEdSigner(seed)
 }
 
 // Binding returns the components and policy the key is currently sealed to.

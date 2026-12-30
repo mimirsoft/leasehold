@@ -61,6 +61,8 @@ message StatusResponse {
   google.protobuf.Timestamp session_not_after = 13;
   // Why there's no valid session, if there isn't.
   string session_problem = 14;
+  // Memory protection of key material, e.g. "process non-dumpable; keys locked in RAM".
+  string memory_protection = 15;
 }
 
 message GenerateActivationRequest {}

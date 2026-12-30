@@ -9,9 +9,12 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/mimirsoft/leasehold/internal/secmem"
 	"github.com/mimirsoft/leasehold/pkg/license"
 	"github.com/mimirsoft/leasehold/pkg/session"
 	"github.com/mimirsoft/leasehold/pkg/sigdoc"
@@ -26,21 +29,49 @@ const (
 )
 
 // activeSession is a session key, its TLS key, and the certificate binding them to the
-// instance key. The private keys exist only in memory.
+// instance key. The private keys exist only in memory: the session key in a locked,
+// non-dumpable secmem buffer. The TLS key is an ecdsa.PrivateKey on the Go heap, which
+// can't be locked; it can't mint leases, only impersonate this server's TLS endpoint
+// for at most the certificate's lifetime.
 type activeSession struct {
-	cert   *session.Certificate
-	doc    *sigdoc.Document
-	key    ed25519.PrivateKey
+	cert *session.Certificate
+	doc  *sigdoc.Document
+
+	mu     sync.Mutex // guards the keys: wipe unmaps keyBuf, so signing must exclude it
+	keyBuf *secmem.Buffer
 	tlsKey *ecdsa.PrivateKey
 }
 
-// wipe clears the session's private keys (best effort; task 7c adds mlock).
+// errSessionWiped is returned when signing with a session that was rotated out.
+var errSessionWiped = errors.New("session key was wiped")
+
+// sign signs msg with the session key.
+func (s *activeSession) sign(msg []byte) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var sig []byte
+	if s.keyBuf == nil || !s.keyBuf.WithCopy(func(k []byte) { sig = ed25519.Sign(k, msg) }) {
+		return nil, errSessionWiped
+	}
+	return sig, nil
+}
+
+// keyLocked reports whether the session key is locked into RAM.
+func (s *activeSession) keyLocked() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.keyBuf != nil && s.keyBuf.Locked()
+}
+
+// wipe destroys the session's private keys.
 func (s *activeSession) wipe() {
 	if s == nil {
 		return
 	}
-	clear(s.key)
-	s.key = nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.keyBuf.Destroy()
+	s.keyBuf = nil
 	s.tlsKey = nil
 }
 
@@ -67,18 +98,28 @@ func (d *Daemon) rotateSession(ctx context.Context) error {
 	}
 	defer signer.Close() //nolint:errcheck // wipe
 
-	sessPub, sessPriv, err := ed25519.GenerateKey(rand.Reader)
+	sessPub, heapPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return err
 	}
+	keyBuf, err := secmem.Copy(heapPriv)
+	clear(heapPriv)
+	if err != nil {
+		return err
+	}
+	if !keyBuf.Locked() {
+		d.warnUnlockedOnce.Do(func() {
+			d.log.Warn("could not lock key memory into RAM; raise the memory-lock limit (systemd LimitMEMLOCK)")
+		})
+	}
 	tlsKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		clear(sessPriv)
+		keyBuf.Destroy()
 		return err
 	}
 	spki, err := session.SPKIHash(&tlsKey.PublicKey)
 	if err != nil {
-		clear(sessPriv)
+		keyBuf.Destroy()
 		return err
 	}
 	now := d.now()
@@ -94,13 +135,13 @@ func (d *Daemon) rotateSession(ctx context.Context) error {
 	}
 	doc, err := session.Issue(cert, signer)
 	if err != nil {
-		clear(sessPriv)
+		keyBuf.Destroy()
 		return err
 	}
 
 	d.sessMu.Lock()
 	d.previous.wipe()
-	d.previous, d.current = d.current, &activeSession{cert: cert, doc: doc, key: sessPriv, tlsKey: tlsKey}
+	d.previous, d.current = d.current, &activeSession{cert: cert, doc: doc, keyBuf: keyBuf, tlsKey: tlsKey}
 	d.sessionProblem = ""
 	d.sessMu.Unlock()
 	d.log.Info("session certificate issued", "session_key_id", cert.SessionKey.ID(),
