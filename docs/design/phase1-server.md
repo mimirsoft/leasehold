@@ -330,7 +330,7 @@ client would share one seat.
   are re-evaluated against the host at the same interval and after every install.
 - **TLS:** the client API serves a self-signed X.509 wrapper around the current session's
   TLS key. Clients trust it by pinning `tls_spki_sha256` from the session certificate
-  (task 10), not through the X.509 chain.
+  (`pkg/client`, task 10), not through the X.509 chain.
 
 ## 6. License verification on the server
 
@@ -372,6 +372,30 @@ The SDK trusts **only** the vendor public key compiled into the app:
    `expires_at` is in the future.
 6. Cache the verified license and the latest signed lease token (§8.2) in
    `$XDG_STATE_HOME/leasehold/<vendor>/`.
+
+**As implemented (task 10, `pkg/client`):**
+- **Every connection is checked in the handshake.** `client.Dial` fetches and verifies
+  `GetServerInfo`, then hands out an API client whose TLS `VerifyConnection` accepts
+  only keys named by a session certificate that is valid now (within `MaxClockSkew`,
+  default 24 h). The check covers every connection, including ones opened later by
+  HTTP/2 or by a retry, so a refused connection carries no request bytes.
+- **Rotation:** a key no known certificate names makes the client fetch `GetServerInfo`
+  again, over a separate connection that carries nothing but that call, and check
+  again. That's safe because a key is pinned only through a certificate that verifies
+  back to the vendor key: a man in the middle can relay genuine certificates but can't
+  present the TLS key they name. These on-demand fetches are limited to one per second.
+- **Licenses:** only those signed by a compiled-in vendor key, for this vendor, count.
+  Others (for example another customer's) are skipped. All of them must name the same
+  instance key.
+- **Tokens:** `VerifyToken` finds the signing certificate by `session_key_id` (current
+  or previous), fetching again once if it's unknown. It then checks the vendor, product,
+  feature and nonce, that the token names one of the verified licenses, and that it was
+  issued within its certificate's validity (§5.3). Expiry is judged on the server's
+  clock: the client records the offset from `server_time`, so a wrong local clock
+  doesn't make valid leases look expired.
+- The result carries the token and the certificate that signed it, the pair the SDK
+  presents as evidence with its next checkout (§8.2). Discovery, the heartbeat loop and
+  the state cache (steps 6 and the list below) are task 12.
 
 **Server discovery:**
 1. `Config.Servers` set in code

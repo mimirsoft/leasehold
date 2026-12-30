@@ -83,7 +83,7 @@ docs/             plan, features, ADRs, specs
 - [x] 24 h in-memory session keys and certificates (`pkg/session`, `pkg/sigdoc`), rotation every 20 h
 - [x] Memory hygiene (`internal/secmem`: locked, non-dumpable key buffers; process non-dumpable, no core dumps)
 - [x] Lease tokens signed by the session key (`pkg/lease`), carrying the event-chain position
-- [ ] TLS pinned via the session certificate (SDK side)
+- [x] TLS pinned via the session certificate (`pkg/client`: per-connection pin check, rotation, token verification)
 - [x] One-license-one-server: host binding, hash-chained event log, fork/rollback detection via client witnesses, signed LAN beacon, `on_fork: deny`, `lhctl integrity [ack]`
 - [ ] Clock-rollback detection
 - [ ] Short-lived license validity + renewal certificates ([design/license-renewal.md](design/license-renewal.md)): renewal key per customer, `lhctl renewal-request`, `lh-vendor renew`, server + SDK enforcement, expiry alerts
