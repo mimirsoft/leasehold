@@ -18,6 +18,19 @@ service AdminService {
   rpc Status(StatusRequest) returns (StatusResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // GenerateActivation fingerprints this host and returns an activation request
+  // signed by the instance key, for the vendor to issue a license from (design §4).
+  rpc GenerateActivation(GenerateActivationRequest) returns (GenerateActivationResponse);
+
+  // InstallLicense verifies and stores license blocks. Blocks that verify but fail a
+  // runtime check (host match, time window) are installed as inactive, with a reason.
+  rpc InstallLicense(InstallLicenseRequest) returns (InstallLicenseResponse);
+
+  // ListLicenses re-evaluates every installed license.
+  rpc ListLicenses(ListLicensesRequest) returns (ListLicensesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message StatusRequest {}
@@ -37,4 +50,68 @@ message StatusResponse {
   string data_dir = 7;
   // Address the client API listens on; empty if not listening.
   string listen_address = 8;
+}
+
+message GenerateActivationRequest {}
+
+message GenerateActivationResponse {
+  // The armored activation request (.lhreq) to send to the vendor.
+  bytes request = 1;
+  // Component kinds and counts in the fingerprint (never values).
+  map<string, int32> component_kinds = 2;
+  string virtualization = 3;
+  // Whether root-only identifiers were readable (CAP_DAC_READ_SEARCH).
+  bool privileged = 4;
+  // Why expected components are missing, for diagnostics.
+  repeated string notes = 5;
+}
+
+message InstallLicenseRequest {
+  // A license file: one or more armored blocks.
+  bytes file = 1;
+  // Reference build only: the vendor public key ("lhpub1:...") to pin. Required on the
+  // first install; vendor builds have their keys compiled in and reject this.
+  string vendor_key = 2;
+}
+
+message InstallLicenseResponse {
+  repeated LicenseStatus installed = 1;
+  // Key id pinned by this call, if any.
+  string pinned_key_id = 2;
+}
+
+message ListLicensesRequest {}
+
+message ListLicensesResponse {
+  repeated LicenseStatus licenses = 1;
+}
+
+// LicenseStatus is an installed license and the result of evaluating it now.
+message LicenseStatus {
+  string license_id = 1;
+  string product = 2;
+  string customer_id = 3;
+  string customer_name = 4;
+  bool active = 5;
+  // Why the license is inactive; empty when active.
+  string inactive_reason = 6;
+  // Expiry; unset for perpetual licenses.
+  google.protobuf.Timestamp not_after = 7;
+  repeated FeatureSummary features = 8;
+  // Host match against this server: capped score, minimum, and total weight.
+  int32 match_score = 9;
+  int32 match_min = 10;
+  int32 match_total = 11;
+  // license_id of the license that replaced this one, if any.
+  string superseded_by = 12;
+  // Non-fatal observations (for example, renewal not yet enforced).
+  repeated string notes = 13;
+}
+
+message FeatureSummary {
+  string name = 1;
+  // Seats; 0 means unlimited.
+  int32 count = 2;
+  string version_max = 3;
+  google.protobuf.Timestamp not_after = 4;
 }

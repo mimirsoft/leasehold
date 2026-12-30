@@ -33,5 +33,22 @@ func (a *adminService) Status(ctx context.Context, _ *adminv1.StatusRequest) (*a
 		SchemaVersion:     int64(schema),
 		LicensesInstalled: int64(n),
 		DataDir:           a.d.cfg.DataDir,
+		InstanceKeyId:     a.d.instanceKey.ID(),
 	}, nil
+}
+
+func (a *adminService) GenerateActivation(ctx context.Context, _ *adminv1.GenerateActivationRequest) (*adminv1.GenerateActivationResponse, error) {
+	return a.d.generateActivation(ctx)
+}
+
+func (a *adminService) InstallLicense(ctx context.Context, req *adminv1.InstallLicenseRequest) (*adminv1.InstallLicenseResponse, error) {
+	return a.d.installLicense(ctx, req.GetFile(), req.GetVendorKey())
+}
+
+func (a *adminService) ListLicenses(ctx context.Context, _ *adminv1.ListLicensesRequest) (*adminv1.ListLicensesResponse, error) {
+	all, err := a.d.evaluateAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &adminv1.ListLicensesResponse{Licenses: all}, nil
 }

@@ -159,7 +159,7 @@ sign without the key ever entering process memory.
 
 | Implementation | Build | Protection |
 |----------------|-------|------------|
-| `PlainFileStore` | Tests only | None (0600 file). Refuses to run outside test builds. |
+| `PlainFileStore` | Tests; the default until task 7a | None (0600 file). leaseholdd logs a warning at every start while it's in use; task 7a makes `SealedStore` the default. |
 | **`SealedStore`** | Open-source reference build *and* vendor builds | Host-sealed (§4.2). In the open-source build the sealing secret is a **public constant**, so it gives host binding but no secrecy. That's fine for evaluation, not for enforcement. |
 | `SealedStore` + vendor secret | **Vendor builds (production)** | Host binding **and** secrecy. Unsealing needs the vendor's binary. |
 | `TPMStore` | Later | Key generated in and never leaves the TPM (§6). |

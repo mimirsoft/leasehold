@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,9 @@ import (
 	"github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha/adminv1alphaconnect"
 	"github.com/mimirsoft/leasehold/internal/server/config"
 	"github.com/mimirsoft/leasehold/internal/server/store"
+	"github.com/mimirsoft/leasehold/pkg/hostid"
+	"github.com/mimirsoft/leasehold/pkg/instancekey"
+	"github.com/mimirsoft/leasehold/pkg/license"
 )
 
 // Options configure a Daemon.
@@ -33,6 +37,14 @@ type Options struct {
 	Version string
 	// Now is the clock; nil uses time.Now. Task 11 replaces it with the clock guard.
 	Now func() time.Time
+	// Host is where the host fingerprint is read; nil uses the real system.
+	Host *hostid.Source
+	// KeyStore holds the instance key; nil uses an unsealed file in the data dir until
+	// sealed storage exists (task 7a).
+	KeyStore instancekey.KeyStore
+	// VendorKeys are compiled into vendor builds ("lhpub1:..."). When empty this is the
+	// reference build, which pins vendor keys on first install instead.
+	VendorKeys []string
 }
 
 // Daemon is a running leaseholdd.
@@ -44,6 +56,11 @@ type Daemon struct {
 	started time.Time
 	lock    *os.File
 	store   *store.Store
+
+	host        hostid.Source
+	keys        instancekey.KeyStore
+	instanceKey license.PublicKey
+	vendorKeys  []ed25519.PublicKey // baked in; nil for the reference build
 }
 
 // New prepares the data directory: it takes the exclusive lock, then opens and
@@ -75,6 +92,27 @@ func New(ctx context.Context, opts Options) (*Daemon, error) {
 	}
 	d.store = st
 	d.started = d.now()
+
+	d.host = hostid.System()
+	if opts.Host != nil {
+		d.host = *opts.Host
+	}
+	for _, s := range opts.VendorKeys {
+		k, err := license.ParsePublicKey(s)
+		if err != nil {
+			_ = d.close()
+			return nil, fmt.Errorf("built-in vendor key: %w", err)
+		}
+		d.vendorKeys = append(d.vendorKeys, k)
+	}
+	d.keys = opts.KeyStore
+	if d.keys == nil {
+		d.keys = &instancekey.PlainFileStore{Dir: cfg.DataDir}
+	}
+	if err := d.ensureInstanceKey(ctx); err != nil {
+		_ = d.close()
+		return nil, err
+	}
 	return d, nil
 }
 

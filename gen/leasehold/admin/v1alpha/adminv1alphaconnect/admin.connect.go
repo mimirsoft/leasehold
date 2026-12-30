@@ -34,6 +34,14 @@ const (
 const (
 	// AdminServiceStatusProcedure is the procedure name of the AdminService's Status RPC.
 	AdminServiceStatusProcedure = "/leasehold.admin.v1alpha.AdminService/Status"
+	// AdminServiceGenerateActivationProcedure is the procedure name of the AdminService's
+	// GenerateActivation RPC.
+	AdminServiceGenerateActivationProcedure = "/leasehold.admin.v1alpha.AdminService/GenerateActivation"
+	// AdminServiceInstallLicenseProcedure is the procedure name of the AdminService's InstallLicense
+	// RPC.
+	AdminServiceInstallLicenseProcedure = "/leasehold.admin.v1alpha.AdminService/InstallLicense"
+	// AdminServiceListLicensesProcedure is the procedure name of the AdminService's ListLicenses RPC.
+	AdminServiceListLicensesProcedure = "/leasehold.admin.v1alpha.AdminService/ListLicenses"
 )
 
 var (
@@ -45,12 +53,42 @@ var (
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
+	adminServiceGenerateActivationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1alpha.File_leasehold_admin_v1alpha_admin_proto.Services().ByName("AdminService").Methods().ByName("GenerateActivation"),
+			Procedure:  AdminServiceGenerateActivationProcedure,
+		}
+	})
+	adminServiceInstallLicenseSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1alpha.File_leasehold_admin_v1alpha_admin_proto.Services().ByName("AdminService").Methods().ByName("InstallLicense"),
+			Procedure:  AdminServiceInstallLicenseProcedure,
+		}
+	})
+	adminServiceListLicensesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1alpha.File_leasehold_admin_v1alpha_admin_proto.Services().ByName("AdminService").Methods().ByName("ListLicenses"),
+			Procedure:        AdminServiceListLicensesProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
 )
 
 // AdminServiceClient is a client for the leasehold.admin.v1alpha.AdminService service.
 type AdminServiceClient interface {
 	// Status reports the daemon's identity and health.
 	Status(context.Context, *v1alpha.StatusRequest) (*v1alpha.StatusResponse, error)
+	// GenerateActivation fingerprints this host and returns an activation request
+	// signed by the instance key, for the vendor to issue a license from (design §4).
+	GenerateActivation(context.Context, *v1alpha.GenerateActivationRequest) (*v1alpha.GenerateActivationResponse, error)
+	// InstallLicense verifies and stores license blocks. Blocks that verify but fail a
+	// runtime check (host match, time window) are installed as inactive, with a reason.
+	InstallLicense(context.Context, *v1alpha.InstallLicenseRequest) (*v1alpha.InstallLicenseResponse, error)
+	// ListLicenses re-evaluates every installed license.
+	ListLicenses(context.Context, *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error)
 }
 
 // NewAdminServiceClient constructs a client for the leasehold.admin.v1alpha.AdminService service.
@@ -63,6 +101,14 @@ func NewAdminServiceClient(client *connect.Client) AdminServiceClient {
 type AdminServiceHandler interface {
 	// Status reports the daemon's identity and health.
 	Status(context.Context, *v1alpha.StatusRequest) (*v1alpha.StatusResponse, error)
+	// GenerateActivation fingerprints this host and returns an activation request
+	// signed by the instance key, for the vendor to issue a license from (design §4).
+	GenerateActivation(context.Context, *v1alpha.GenerateActivationRequest) (*v1alpha.GenerateActivationResponse, error)
+	// InstallLicense verifies and stores license blocks. Blocks that verify but fail a
+	// runtime check (host match, time window) are installed as inactive, with a reason.
+	InstallLicense(context.Context, *v1alpha.InstallLicenseRequest) (*v1alpha.InstallLicenseResponse, error)
+	// ListLicenses re-evaluates every installed license.
+	ListLicenses(context.Context, *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error)
 }
 
 // RegisterAdminServiceHandler registers svc as the leasehold.admin.v1alpha.AdminService
@@ -71,6 +117,9 @@ func RegisterAdminServiceHandler(server *connect.Server, svc AdminServiceHandler
 	adapter := adminServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: adminServiceStatusSpec(), Handler: adapter.status},
+		connect.Method{Spec: adminServiceGenerateActivationSpec(), Handler: adapter.generateActivation},
+		connect.Method{Spec: adminServiceInstallLicenseSpec(), Handler: adapter.installLicense},
+		connect.Method{Spec: adminServiceListLicensesSpec(), Handler: adapter.listLicenses},
 	)
 }
 
@@ -79,6 +128,18 @@ type UnimplementedAdminServiceHandler struct{}
 
 func (UnimplementedAdminServiceHandler) Status(context.Context, *v1alpha.StatusRequest) (*v1alpha.StatusResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "leasehold.admin.v1alpha.AdminService.Status is not implemented")
+}
+
+func (UnimplementedAdminServiceHandler) GenerateActivation(context.Context, *v1alpha.GenerateActivationRequest) (*v1alpha.GenerateActivationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "leasehold.admin.v1alpha.AdminService.GenerateActivation is not implemented")
+}
+
+func (UnimplementedAdminServiceHandler) InstallLicense(context.Context, *v1alpha.InstallLicenseRequest) (*v1alpha.InstallLicenseResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "leasehold.admin.v1alpha.AdminService.InstallLicense is not implemented")
+}
+
+func (UnimplementedAdminServiceHandler) ListLicenses(context.Context, *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "leasehold.admin.v1alpha.AdminService.ListLicenses is not implemented")
 }
 
 type adminServiceClient struct {
@@ -93,6 +154,30 @@ func (c *adminServiceClient) Status(ctx context.Context, req *v1alpha.StatusRequ
 	return &res, nil
 }
 
+func (c *adminServiceClient) GenerateActivation(ctx context.Context, req *v1alpha.GenerateActivationRequest) (*v1alpha.GenerateActivationResponse, error) {
+	var res v1alpha.GenerateActivationResponse
+	if err := c.client.CallUnary(ctx, adminServiceGenerateActivationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *adminServiceClient) InstallLicense(ctx context.Context, req *v1alpha.InstallLicenseRequest) (*v1alpha.InstallLicenseResponse, error) {
+	var res v1alpha.InstallLicenseResponse
+	if err := c.client.CallUnary(ctx, adminServiceInstallLicenseSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *adminServiceClient) ListLicenses(ctx context.Context, req *v1alpha.ListLicensesRequest) (*v1alpha.ListLicensesResponse, error) {
+	var res v1alpha.ListLicensesResponse
+	if err := c.client.CallUnary(ctx, adminServiceListLicensesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 type adminServiceHandler struct{ svc AdminServiceHandler }
 
 func (h adminServiceHandler) status(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -101,6 +186,42 @@ func (h adminServiceHandler) status(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Status(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h adminServiceHandler) generateActivation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1alpha.GenerateActivationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GenerateActivation(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h adminServiceHandler) installLicense(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1alpha.InstallLicenseRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.InstallLicense(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h adminServiceHandler) listLicenses(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1alpha.ListLicensesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListLicenses(ctx, &req)
 	if err != nil {
 		return err
 	}
