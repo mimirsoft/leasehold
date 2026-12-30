@@ -88,8 +88,8 @@ What it adds:
 
 What it costs the vendor:
 - **A build per customer.** Each app build embeds that customer's key, via `//go:embed`
-  or `-ldflags -X`. `lh-vendor keygen --customer <id> --emit go|c|json` produces the
-  artifact for the build pipeline.
+  or `-ldflags -X`. `lh-vendor customer init <id> --bundle-dir <dir>` (or `customer export`)
+  writes the Go, C, and JSON artifacts for the build pipeline.
 - **Key management at scale.** `lh-vendor` gets a keystore that maps customer IDs to
   keys and key-ids. `lh-vendor issue --customer <id>` selects the right key automatically,
   so the wrong customer's key can't be used by mistake.
@@ -556,7 +556,7 @@ All tests run in the dev container (`make test`).
 | 1 | `pkg/jcs` + vectors | 2 d |
 | 2 | `pkg/license` model, sign/verify, vectors, fuzz | 4 d |
 | 3 | `pkg/hostid` core + Linux collectors + boot-disk resolution + virt detection + fixtures | 7 d |
-| 4 | `lh-vendor` keygen / issue (from `.lhreq`) / inspect / verify | 3 d |
+| 4 | `lh-vendor` keystore / customer / issue (from `.lhreq`) / inspect / verify | 3 d |
 | 5 | `proto/` + buf/connect codegen in dev image | 2 d |
 | 6 | Server skeleton: config, SQLite store + migrations, admin socket | 3 d |
 | 7 | Activation: `.lhreq`, install, baked-in vendor keys / reference-build pinning | 2 d |
@@ -925,7 +925,7 @@ any time before v0.1. After release, changing it breaks firewall rules at custom
 
 ### D10: How `lh-vendor` stores per-customer keys
 
-> **Decided 2026-12-29: Option A, independent keys.** Each customer key is random, and its key file is encrypted individually with [age](https://age-encryption.org) (`filippo.io/age`, BSD-3), using either a passphrase (scrypt) or age recipients. A plaintext index maps customer ID → key-id → file and contains no secrets. Because the files are separate, vendors can split them across machines, operators, or backups. Option D (HSM, one key object per customer) follows in v1.0. See [ADR-0007](../adr/0007-per-customer-vendor-keys.md).
+> **Decided 2026-12-29: Option A, independent keys.** Each customer key is random, and its key file is encrypted individually with [age](https://age-encryption.org) (`filippo.io/age`, BSD-3), using either a passphrase (scrypt) or post-quantum age recipients (`age1pq…`, ML-KEM-768 + X25519; classic X25519 recipients are rejected). A plaintext index maps customer ID → key-id → file and contains no secrets. Because the files are separate, vendors can split them across machines, operators, or backups. Option D (HSM, one key object per customer) follows in v1.0. See [ADR-0007](../adr/0007-per-customer-vendor-keys.md).
 
 **Question.** When a vendor uses one signing key per customer (§2.1), how are those keys
 generated and stored?

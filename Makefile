@@ -19,6 +19,7 @@ RUN     = $(DOCKER) run --rm -i $(TTY) \
             -v $(CURDIR):/src -w /src \
             -e GOCACHE=/src/.cache/go-build \
             -e GOMODCACHE=/src/.cache/mod \
+            -e GOPATH=/src/.cache/gopath \
             -e GOLANGCI_LINT_CACHE=/src/.cache/golangci \
             -e BUF_CACHE_DIR=/src/.cache/buf \
             -e GOTOOLCHAIN=local \

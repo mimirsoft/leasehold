@@ -75,7 +75,7 @@ docs/             plan, features, ADRs, specs
 ### Phase 1: v0.1 "Single server, floating seats" (≈13 weeks). Detailed design: [design/phase1-server.md](design/phase1-server.md)
 - [x] `pkg/jcs`, `pkg/license`: canonical JSON, Ed25519 sign/verify, test vectors
 - [x] `pkg/hostid`: Linux server fingerprint (amd64, arm64), weighted matching; fixtures + `hostidcapture` tool
-- [ ] `lh-vendor keygen | issue | inspect | verify`; signed activation requests; per-customer keystore (ADR-0007)
+- [x] `lh-vendor keystore init | customer init/list/show/export | issue | inspect | verify`; signed activation requests (`pkg/activation`); per-customer keystore (`pkg/keystore`, ADR-0007)
 - [x] `proto/` v1alpha + connect-go v2 codegen (`make generate`)
 - [ ] `leaseholdd`: SQLite store, activation, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
 - [ ] Vendor builds (ADR-0008): `make vendor-build`, `lh-vendor customer init` / `build-secret` (per-customer, ADR-0007), baked-in customer keys, one vendor per daemon with per-vendor paths, units, and discovery
