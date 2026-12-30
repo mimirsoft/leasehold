@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// leaseholdd administration API, v1alpha. Served only on a local unix socket
+// (/run/leasehold/<vendor>/admin.sock); access is controlled by the socket's file
+// permissions (group leasehold-admin). There is no network admin API in v0.1.
+// See docs/design/phase1-server.md §10.2. Later Phase 1 tasks add RPCs for licenses,
+// leases, activation, host ID checks, and integrity events.
+
+syntax = "proto3";
+
+package leasehold.admin.v1alpha;
+
+import "google/protobuf/timestamp.proto";
+
+// AdminService is used by lhctl.
+service AdminService {
+  // Status reports the daemon's identity and health.
+  rpc Status(StatusRequest) returns (StatusResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message StatusRequest {}
+
+message StatusResponse {
+  // leaseholdd version string.
+  string version = 1;
+  // The vendor this daemon serves (one vendor per daemon, ADR-0008).
+  string vendor = 2;
+  google.protobuf.Timestamp started_at = 3;
+  // Instance key id; empty until the instance key exists (activation, task 7).
+  string instance_key_id = 4;
+  // Database schema version.
+  int64 schema_version = 5;
+  // Number of installed license files.
+  int64 licenses_installed = 6;
+  string data_dir = 7;
+  // Address the client API listens on; empty if not listening.
+  string listen_address = 8;
+}

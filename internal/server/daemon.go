@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package server is leaseholdd: it owns the data directory, the database, and the
+// listeners. Phase 1 tasks add activation, the lease engine, and the client API on top
+// of this skeleton (docs/design/phase1-server.md).
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+
+	"github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha/adminv1alphaconnect"
+	"github.com/mimirsoft/leasehold/internal/server/config"
+	"github.com/mimirsoft/leasehold/internal/server/store"
+)
+
+// Options configure a Daemon.
+type Options struct {
+	Config  *config.Config
+	Logger  *slog.Logger
+	Version string
+	// Now is the clock; nil uses time.Now. Task 11 replaces it with the clock guard.
+	Now func() time.Time
+}
+
+// Daemon is a running leaseholdd.
+type Daemon struct {
+	cfg     *config.Config
+	log     *slog.Logger
+	version string
+	now     func() time.Time
+	started time.Time
+	lock    *os.File
+	store   *store.Store
+}
+
+// New prepares the data directory: it takes the exclusive lock, then opens and
+// migrates the database. Nothing listens until Run.
+func New(ctx context.Context, opts Options) (*Daemon, error) {
+	cfg := opts.Config
+	d := &Daemon{cfg: cfg, log: opts.Logger, version: opts.Version, now: opts.Now}
+	if d.log == nil {
+		d.log = slog.New(slog.DiscardHandler)
+	}
+	if d.now == nil {
+		d.now = time.Now
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, err
+	}
+	if fi, err := os.Stat(cfg.DataDir); err == nil && fi.Mode().Perm()&0o077 != 0 {
+		d.log.Warn("data directory is accessible to other users; it should be mode 0700", "dir", cfg.DataDir, "mode", fi.Mode().Perm().String())
+	}
+	lock, err := lockFile(filepath.Join(cfg.DataDir, "leaseholdd.lock"))
+	if err != nil {
+		return nil, err
+	}
+	d.lock = lock
+	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, "leasehold.db"))
+	if err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	d.store = st
+	d.started = d.now()
+	return d, nil
+}
+
+// Run serves until ctx is canceled, then shuts down gracefully and releases the data
+// directory. A Daemon can't be restarted after Run returns.
+func (d *Daemon) Run(ctx context.Context) (err error) {
+	defer func() {
+		if cerr := d.close(); err == nil {
+			err = cerr
+		}
+	}()
+
+	adminLn, err := d.listenAdmin()
+	if err != nil {
+		return err
+	}
+	srv := connect.NewServer()
+	adminv1alphaconnect.RegisterAdminServiceHandler(srv, &adminService{d: d})
+	mux := http.NewServeMux()
+	connecthttp.Mount(mux, srv)
+	admin := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+
+	errc := make(chan error, 1)
+	go func() { errc <- admin.Serve(adminLn) }()
+	d.log.Info("leaseholdd started", "version", d.version, "vendor", d.cfg.Vendor,
+		"data_dir", d.cfg.DataDir, "admin_socket", d.cfg.AdminSocket)
+
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
+		return fmt.Errorf("admin server: %w", err)
+	}
+	d.log.Info("leaseholdd stopping")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := admin.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// Close releases resources of a Daemon whose Run was never called.
+func (d *Daemon) Close() error { return d.close() }
+
+func (d *Daemon) close() error {
+	var errs []error
+	if d.store != nil {
+		errs = append(errs, d.store.Close())
+		d.store = nil
+	}
+	if d.lock != nil {
+		errs = append(errs, d.lock.Close())
+		d.lock = nil
+	}
+	return errors.Join(errs...)
+}
+
+// listenAdmin creates the admin socket: mode 0660, owned by the admin group if one is
+// configured. Holding the data-directory lock means any existing socket file is stale.
+func (d *Daemon) listenAdmin() (net.Listener, error) {
+	path := d.cfg.AdminSocket
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return nil, err
+	}
+	if fi, err := os.Lstat(path); err == nil {
+		if fi.Mode()&os.ModeSocket == 0 {
+			return nil, fmt.Errorf("admin socket path %s exists and is not a socket", path)
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	if ul, ok := ln.(*net.UnixListener); ok {
+		ul.SetUnlinkOnClose(true)
+	}
+	if err := os.Chmod(path, 0o660); err != nil { //nolint:gosec // group leasehold-admin must reach the socket
+		_ = ln.Close()
+		return nil, err
+	}
+	if g := d.cfg.AdminGroup; g != "" {
+		grp, err := user.LookupGroup(g)
+		if err != nil {
+			_ = ln.Close()
+			return nil, fmt.Errorf("admin_group: %w", err)
+		}
+		gid, _ := strconv.Atoi(grp.Gid)
+		if err := os.Chown(path, -1, gid); err != nil {
+			_ = ln.Close()
+			return nil, fmt.Errorf("admin_group %s: %w", g, err)
+		}
+	}
+	return ln, nil
+}
