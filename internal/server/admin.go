@@ -4,11 +4,14 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	adminv1 "github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha"
 	"github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha/adminv1alphaconnect"
+	"github.com/mimirsoft/leasehold/internal/secmem"
 )
 
 // adminService implements the admin API served on the unix socket.
@@ -37,6 +40,7 @@ func (a *adminService) Status(ctx context.Context, _ *adminv1.StatusRequest) (*a
 		InstanceKeyStorage: a.d.keys.Kind(),
 	}
 	resp.InstanceKeyUnlocks, resp.InstanceKeyProblem = a.d.keyUnlocks(ctx)
+	resp.MemoryProtection = memoryProtection()
 	cur, _, problem := a.d.sessions()
 	resp.SessionProblem = problem
 	if cur != nil {
@@ -60,4 +64,18 @@ func (a *adminService) ListLicenses(ctx context.Context, _ *adminv1.ListLicenses
 		return nil, err
 	}
 	return &adminv1.ListLicensesResponse{Licenses: all}, nil
+}
+
+// memoryProtection describes how key material is protected in memory (instance-key.md §5.4).
+func memoryProtection() string {
+	parts := []string{"process non-dumpable"}
+	if secmem.Dumpable() {
+		parts[0] = "WARNING: process is dumpable (core dumps and same-user ptrace possible)"
+	}
+	if n := secmem.LockFailures(); n > 0 {
+		parts = append(parts, fmt.Sprintf("WARNING: %d key buffers not locked in RAM (raise LimitMEMLOCK)", n))
+	} else {
+		parts = append(parts, "keys locked in RAM")
+	}
+	return strings.Join(parts, "; ")
 }

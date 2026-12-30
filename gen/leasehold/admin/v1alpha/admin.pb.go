@@ -93,8 +93,10 @@ type StatusResponse struct {
 	SessionNotAfter *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=session_not_after,json=sessionNotAfter,proto3" json:"session_not_after,omitempty"`
 	// Why there's no valid session, if there isn't.
 	SessionProblem string `protobuf:"bytes,14,opt,name=session_problem,json=sessionProblem,proto3" json:"session_problem,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Memory protection of key material, e.g. "process non-dumpable; keys locked in RAM".
+	MemoryProtection string `protobuf:"bytes,15,opt,name=memory_protection,json=memoryProtection,proto3" json:"memory_protection,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StatusResponse) Reset() {
@@ -221,6 +223,13 @@ func (x *StatusResponse) GetSessionNotAfter() *timestamppb.Timestamp {
 func (x *StatusResponse) GetSessionProblem() string {
 	if x != nil {
 		return x.SessionProblem
+	}
+	return ""
+}
+
+func (x *StatusResponse) GetMemoryProtection() string {
+	if x != nil {
+		return x.MemoryProtection
 	}
 	return ""
 }
@@ -749,7 +758,7 @@ var File_leasehold_admin_v1alpha_admin_proto protoreflect.FileDescriptor
 const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\n" +
 	"#leasehold/admin/v1alpha/admin.proto\x12\x17leasehold.admin.v1alpha\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\rStatusRequest\"\xea\x04\n" +
+	"\rStatusRequest\"\x97\x05\n" +
 	"\x0eStatusResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06vendor\x18\x02 \x01(\tR\x06vendor\x129\n" +
@@ -766,7 +775,8 @@ const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\x14instance_key_problem\x18\v \x01(\tR\x12instanceKeyProblem\x12$\n" +
 	"\x0esession_key_id\x18\f \x01(\tR\fsessionKeyId\x12F\n" +
 	"\x11session_not_after\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fsessionNotAfter\x12'\n" +
-	"\x0fsession_problem\x18\x0e \x01(\tR\x0esessionProblem\"\x1b\n" +
+	"\x0fsession_problem\x18\x0e \x01(\tR\x0esessionProblem\x12+\n" +
+	"\x11memory_protection\x18\x0f \x01(\tR\x10memoryProtection\"\x1b\n" +
 	"\x19GenerateActivationRequest\"\xc9\x02\n" +
 	"\x1aGenerateActivationResponse\x12\x18\n" +
 	"\arequest\x18\x01 \x01(\fR\arequest\x12p\n" +

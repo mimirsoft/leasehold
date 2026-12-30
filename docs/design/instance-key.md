@@ -302,13 +302,29 @@ the signing key and the TLS key.
   heartbeat from thousands of clients.
 
 ### 5.4 Memory hygiene (best effort)
-- Key bytes live in an `mlock`ed region, so they're never swapped.
-- The process sets `prctl(PR_SET_DUMPABLE, 0)` so it can't be ptraced by non-root users
-  and produces no core dumps; systemd also sets `LimitCORE=0`.
-- Key buffers are wiped explicitly on `Close`.
-- **Honest limit:** Go's runtime and crypto libraries may copy key material internally,
-  and root can always read `/proc/<pid>/mem`. These measures shorten exposure; they
-  don't eliminate it. Only a TPM (§6) removes the key from process memory entirely.
+Implemented in `internal/secmem`.
+
+- **Process:** `leaseholdd` and `lh-vendor` call `prctl(PR_SET_DUMPABLE, 0)` and set
+  `RLIMIT_CORE` to 0 before loading any key. The process produces no core dumps, and only
+  root can ptrace it or read `/proc/<pid>/mem`. systemd also sets `LimitCORE=0`.
+- **At rest in memory:** the unsealed instance key (for its brief signing window) and
+  the session keys live in dedicated anonymous mappings that are `mlock`ed (never
+  swapped), marked `MADV_DONTDUMP`, and zeroed before they're unmapped. If the memory-lock
+  limit is too low, they fall back to unlocked memory, the daemon warns, and
+  `lhctl status` says so. Signing with a wiped session is refused rather than touching
+  released memory.
+- **While signing:** since Go 1.24, `crypto/ed25519` caches each private key's expanded
+  form keyed by a *weak pointer to the key's memory*, and weak pointers only work on
+  Go-heap memory: signing directly from a locked mapping crashes the runtime. So each
+  signature uses a short-lived heap copy of the key, zeroed right after. The library's
+  cached expanded key stays on the heap until that copy is garbage collected. We chose
+  this over hand-written Ed25519 signing, whose risk would far exceed this exposure.
+- **TLS key:** the ECDSA TLS key is a heap `big.Int` and can't be locked. It can't mint
+  leases; it could only impersonate this server's TLS endpoint until its certificate
+  expires.
+- **Honest limit:** Go's runtime and crypto libraries copy key material internally, and
+  root can always read process memory. These measures shorten exposure; they don't
+  eliminate it. Only a TPM (§6) removes the key from process memory entirely.
 
 ## 6. Layer 3 (later): TPM-resident instance key
 

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/mimirsoft/leasehold/internal/secmem"
 	"github.com/mimirsoft/leasehold/internal/server"
 	"github.com/mimirsoft/leasehold/internal/server/config"
 	"github.com/mimirsoft/leasehold/internal/version"
@@ -71,6 +72,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	level, _ := cfg.SlogLevel()
 	logger := slog.New(slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: level}))
+	// Before any key is loaded: no core dumps, no ptrace by non-root (instance-key.md §5.4).
+	if err := secmem.HardenProcess(); err != nil {
+		logger.Warn("could not harden the process; key material may appear in core dumps", "err", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

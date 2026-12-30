@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/mimirsoft/leasehold/internal/secmem"
 	"github.com/mimirsoft/leasehold/pkg/hostid"
 	"github.com/mimirsoft/leasehold/pkg/license"
 )
@@ -110,43 +111,62 @@ func (s *PlainFileStore) Open(ctx context.Context, _ *hostid.Fingerprint) (Signe
 	if len(seed) != ed25519.SeedSize {
 		return nil, errors.New("instancekey: corrupt key file")
 	}
-	priv := ed25519.NewKeyFromSeed(seed)
-	if !license.Ed25519Key(priv.Public().(ed25519.PublicKey)).Equal(want) {
-		clear(priv)
+	if !publicFromSeed(seed).Equal(want) {
 		return nil, errors.New("instancekey: key file does not match instance.pub")
 	}
-	return &edSigner{priv: priv}, nil
+	return newEdSigner(seed)
 }
 
-// edSigner wraps an Ed25519 key and wipes it on Close.
+// edSigner holds an unlocked Ed25519 key in locked, non-dumpable memory (secmem) and
+// wipes it on Close.
 type edSigner struct {
-	mu   sync.Mutex
-	priv ed25519.PrivateKey
+	mu  sync.Mutex
+	buf *secmem.Buffer
+}
+
+// newEdSigner derives the key from seed into protected memory. The caller clears seed.
+func newEdSigner(seed []byte) (*edSigner, error) {
+	priv := ed25519.NewKeyFromSeed(seed)
+	defer clear(priv)
+	buf, err := secmem.Copy(priv)
+	if err != nil {
+		return nil, err
+	}
+	return &edSigner{buf: buf}, nil
+}
+
+func (e *edSigner) key() ed25519.PrivateKey {
+	if e.buf == nil {
+		return nil
+	}
+	return ed25519.PrivateKey(e.buf.Bytes())
 }
 
 func (e *edSigner) Public() crypto.PublicKey {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.priv == nil {
-		return nil
+	if k := e.key(); k != nil {
+		return k.Public()
 	}
-	return e.priv.Public()
+	return nil
 }
 
 func (e *edSigner) Sign(r io.Reader, msg []byte, opts crypto.SignerOpts) ([]byte, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.priv == nil {
+	var sig []byte
+	var err error
+	if e.buf == nil || !e.buf.WithCopy(func(k []byte) { sig, err = ed25519.PrivateKey(k).Sign(r, msg, opts) }) {
 		return nil, errors.New("instancekey: signer used after Close")
 	}
-	return e.priv.Sign(r, msg, opts)
+	return sig, err
 }
 
 func (e *edSigner) Close() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	clear(e.priv)
-	e.priv = nil
+	e.buf.Destroy()
+	e.buf = nil
 	return nil
 }
 
