@@ -95,8 +95,10 @@ type StatusResponse struct {
 	SessionProblem string `protobuf:"bytes,14,opt,name=session_problem,json=sessionProblem,proto3" json:"session_problem,omitempty"`
 	// Memory protection of key material, e.g. "process non-dumpable; keys locked in RAM".
 	MemoryProtection string `protobuf:"bytes,15,opt,name=memory_protection,json=memoryProtection,proto3" json:"memory_protection,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Leases currently held (neither expired nor revoked).
+	LeasesActive  int64 `protobuf:"varint,16,opt,name=leases_active,json=leasesActive,proto3" json:"leases_active,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StatusResponse) Reset() {
@@ -232,6 +234,13 @@ func (x *StatusResponse) GetMemoryProtection() string {
 		return x.MemoryProtection
 	}
 	return ""
+}
+
+func (x *StatusResponse) GetLeasesActive() int64 {
+	if x != nil {
+		return x.LeasesActive
+	}
+	return 0
 }
 
 type GenerateActivationRequest struct {
@@ -758,7 +767,7 @@ var File_leasehold_admin_v1alpha_admin_proto protoreflect.FileDescriptor
 const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\n" +
 	"#leasehold/admin/v1alpha/admin.proto\x12\x17leasehold.admin.v1alpha\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\rStatusRequest\"\x97\x05\n" +
+	"\rStatusRequest\"\xbc\x05\n" +
 	"\x0eStatusResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06vendor\x18\x02 \x01(\tR\x06vendor\x129\n" +
@@ -776,7 +785,8 @@ const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\x0esession_key_id\x18\f \x01(\tR\fsessionKeyId\x12F\n" +
 	"\x11session_not_after\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fsessionNotAfter\x12'\n" +
 	"\x0fsession_problem\x18\x0e \x01(\tR\x0esessionProblem\x12+\n" +
-	"\x11memory_protection\x18\x0f \x01(\tR\x10memoryProtection\"\x1b\n" +
+	"\x11memory_protection\x18\x0f \x01(\tR\x10memoryProtection\x12#\n" +
+	"\rleases_active\x18\x10 \x01(\x03R\fleasesActive\"\x1b\n" +
 	"\x19GenerateActivationRequest\"\xc9\x02\n" +
 	"\x1aGenerateActivationResponse\x12\x18\n" +
 	"\arequest\x18\x01 \x01(\fR\arequest\x12p\n" +

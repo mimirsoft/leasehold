@@ -22,6 +22,7 @@ func TestStatusAgainstDaemon(t *testing.T) {
 	}
 	cfg.DataDir = filepath.Join(dir, "data")
 	cfg.AdminSocket = filepath.Join(dir, "admin.sock")
+	cfg.Listen = "127.0.0.1:0"
 	d, err := server.New(context.Background(), server.Options{Config: cfg, Version: "v0.0.0-test"})
 	if err != nil {
 		t.Fatal(err)

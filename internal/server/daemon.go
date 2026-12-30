@@ -18,13 +18,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
 	"github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha/adminv1alphaconnect"
+	"github.com/mimirsoft/leasehold/gen/leasehold/v1alpha/leaseholdv1alphaconnect"
 	"github.com/mimirsoft/leasehold/internal/server/config"
+	"github.com/mimirsoft/leasehold/internal/server/leases"
 	"github.com/mimirsoft/leasehold/internal/server/store"
 	"github.com/mimirsoft/leasehold/pkg/hostid"
 	"github.com/mimirsoft/leasehold/pkg/instancekey"
@@ -79,6 +82,12 @@ type Daemon struct {
 	sessMu                              sync.RWMutex // guards the fields below
 	current, previous                   *activeSession
 	sessionProblem                      string
+
+	engine     *leases.Engine
+	entMu      sync.RWMutex // guards ents and entProblem
+	ents       []leases.Entitlement
+	entProblem string
+	listenAddr atomic.Pointer[string] // client API address once listening
 }
 
 // New prepares the data directory: it takes the exclusive lock, then opens and
@@ -137,6 +146,10 @@ func New(ctx context.Context, opts Options) (*Daemon, error) {
 		}
 		d.vendorKeys = append(d.vendorKeys, k)
 	}
+	if d.engine, err = leases.New(ctx, st, leases.Config{TTL: cfg.LeaseTTL, Heartbeat: cfg.HeartbeatInterval}); err != nil {
+		_ = d.close()
+		return nil, err
+	}
 	d.keys = opts.KeyStore
 	if d.keys == nil {
 		d.keys = &instancekey.SealedStore{Dir: cfg.DataDir, Vendor: cfg.Vendor, Secret: opts.SealSecret}
@@ -167,31 +180,60 @@ func (d *Daemon) Run(ctx context.Context) (err error) {
 	connecthttp.Mount(mux, srv)
 	admin := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 
-	sessCtx, stopSessions := context.WithCancel(ctx)
-	sessDone := make(chan struct{})
-	go func() { defer close(sessDone); d.sessionLoop(sessCtx) }()
-	defer func() { stopSessions(); <-sessDone }()
+	clientLn, err := net.Listen("tcp", d.cfg.Listen)
+	if err != nil {
+		_ = adminLn.Close()
+		return fmt.Errorf("client API: %w", err)
+	}
+	addr := clientLn.Addr().String()
+	d.listenAddr.Store(&addr)
+	csrv := connect.NewServer()
+	leaseholdv1alphaconnect.RegisterLeaseServiceHandler(csrv, &leaseService{d: d})
+	cmux := http.NewServeMux()
+	connecthttp.Mount(cmux, csrv)
+	client := &http.Server{Handler: cmux, TLSConfig: d.tlsConfig(),
+		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 5 * time.Minute,
+		ErrorLog: slog.NewLogLogger(d.log.Handler(), slog.LevelDebug)} // failed handshakes are routine
 
-	errc := make(chan error, 1)
-	go func() { errc <- admin.Serve(adminLn) }()
+	// The lease engine needs the licenses before the first request.
+	if _, _, err := d.evaluateLicenses(ctx); err != nil {
+		d.log.Error("evaluating licenses", "err", err)
+	}
+
+	bgCtx, stopBackground := context.WithCancel(ctx)
+	var bg sync.WaitGroup
+	bg.Go(func() { d.sessionLoop(bgCtx) })
+	bg.Go(func() { d.maintenanceLoop(bgCtx) })
+	defer func() { stopBackground(); bg.Wait() }()
+
+	errc := make(chan error, 2)
+	go func() { errc <- fmt.Errorf("admin server: %w", admin.Serve(adminLn)) }()
+	go func() { errc <- fmt.Errorf("client API: %w", client.ServeTLS(clientLn, "", "")) }()
 	d.log.Info("leaseholdd started", "version", d.version, "vendor", d.cfg.Vendor,
-		"data_dir", d.cfg.DataDir, "admin_socket", d.cfg.AdminSocket)
+		"data_dir", d.cfg.DataDir, "admin_socket", d.cfg.AdminSocket, "listen", addr)
 
+	var runErr error
 	select {
 	case <-ctx.Done():
-	case err := <-errc:
-		return fmt.Errorf("admin server: %w", err)
+	case runErr = <-errc:
 	}
 	d.log.Info("leaseholdd stopping")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := admin.Shutdown(shutdownCtx); err != nil {
-		return err
+	errs := []error{runErr, client.Shutdown(shutdownCtx), admin.Shutdown(shutdownCtx)}
+	for range cap(errc) - btoi(runErr != nil) {
+		if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+			errs = append(errs, err)
+		}
 	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return err
+	return errors.Join(errs...)
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
 	}
-	return nil
+	return 0
 }
 
 // Close releases resources of a Daemon whose Run was never called.

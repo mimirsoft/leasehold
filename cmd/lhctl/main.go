@@ -150,6 +150,7 @@ func (c *cli) status(args []string) error {
 	fmt.Fprintf(tw, "memory protection:\t%s\n", st.GetMemoryProtection())
 	fmt.Fprintf(tw, "client API:\t%s\n", listen)
 	fmt.Fprintf(tw, "licenses installed:\t%s\n", licenses)
+	fmt.Fprintf(tw, "leases active:\t%d\n", st.GetLeasesActive())
 	fmt.Fprintf(tw, "data dir:\t%s (schema %d)\n", st.GetDataDir(), st.GetSchemaVersion())
 	return tw.Flush()
 }

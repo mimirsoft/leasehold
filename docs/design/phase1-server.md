@@ -289,6 +289,39 @@ may declare a `dup_group` so repeated checkouts share a seat:
 reports. This way `host` and `user_host` grouping can't be abused from other machines.
 `user`-only grouping is trust-based and documented as such (see D3).
 
+Grouping never applies to an empty identity: a client that reports no username, or a
+request with no observable source address, takes its own seat. Otherwise every anonymous
+client would share one seat.
+
+**Rules as implemented (task 8, `internal/server/leases`):**
+- **Pools:** a feature's seats add up across every license that can grant it right now
+  (license spec §6). A `count` of 0 anywhere makes the pool unlimited. Live leases are
+  capped at 100,000 per server, so an unlimited feature can't be used to fill the disk.
+- **Granting license:** each grant and renewal is attributed to the eligible license that
+  stays valid longest. Its feature entry supplies the token's `attributes` and
+  `max_lease_ttl`, and its expiry caps `expires_at`.
+- **Shrinking pools:** if a license expires, goes inactive or is replaced by one with fewer
+  seats, existing leases aren't cut off at once. At their next heartbeat, seat groups are
+  ranked oldest first, and those beyond the new count are refused (`ALL_SEATS_IN_USE`).
+  The newest users lose seats first.
+- **Renewal re-checks everything:** a heartbeat re-runs the feature, version and time
+  checks against the current licenses. It's refused with the matching reason, and the
+  lease ends, if they no longer pass.
+- **Refusals:**
+  - An expired lease is not revived; the client checks out again (`LEASE_EXPIRED`).
+  - A wrong `client_nonce` is a `PERMISSION_DENIED` error, not a denial. Lease ids are shown
+    to administrators and aren't secrets; the nonce is.
+- **Revocation:** a revoked lease frees its seats at once. The row stays until its
+  expiry, so the client's next heartbeat gets `REVOKED`.
+- **No token, no seat:** a checkout is refused with `UNAVAILABLE` when there's no session
+  key to sign a token. If signing fails after the seat was taken, the seat is released.
+- **Durability:** every grant, renewal, checkin and revocation is committed
+  (`synchronous=FULL`) before the reply. Expired rows are swept every 30 s. The licenses
+  are re-evaluated against the host at the same interval and after every install.
+- **TLS:** the client API serves a self-signed X.509 wrapper around the current session's
+  TLS key. Clients trust it by pinning `tls_spki_sha256` from the session certificate
+  (task 10), not through the X.509 chain.
+
 ## 6. License verification on the server
 
 On install and at startup, for each license:
