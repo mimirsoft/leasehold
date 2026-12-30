@@ -139,6 +139,14 @@ func (c *cli) status(args []string) error {
 		key += " (" + st.GetInstanceKeyStorage() + "; DOES NOT UNLOCK: " + st.GetInstanceKeyProblem() + ")"
 	}
 	fmt.Fprintf(tw, "instance key:\t%s\n", key)
+	sess := "none: " + st.GetSessionProblem()
+	if st.GetSessionKeyId() != "" {
+		sess = fmt.Sprintf("%s (certificate valid until %s)", st.GetSessionKeyId(), st.GetSessionNotAfter().AsTime().Format(time.RFC3339))
+		if st.GetSessionProblem() != "" {
+			sess += "; last rotation failed: " + st.GetSessionProblem()
+		}
+	}
+	fmt.Fprintf(tw, "session key:\t%s\n", sess)
 	fmt.Fprintf(tw, "client API:\t%s\n", listen)
 	fmt.Fprintf(tw, "licenses installed:\t%s\n", licenses)
 	fmt.Fprintf(tw, "data dir:\t%s (schema %d)\n", st.GetDataDir(), st.GetSchemaVersion())

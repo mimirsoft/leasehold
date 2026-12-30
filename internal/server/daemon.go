@@ -48,6 +48,8 @@ type Options struct {
 	// VendorKeys are compiled into vendor builds ("lhpub1:..."). When empty this is the
 	// reference build, which pins vendor keys on first install instead.
 	VendorKeys []string
+	// SessionLifetime and SessionRotateAfter override the session timing (tests).
+	SessionLifetime, SessionRotateAfter time.Duration
 }
 
 // Daemon is a running leaseholdd.
@@ -69,6 +71,13 @@ type Daemon struct {
 	keyProblem  string     // why there's no instance key, if there isn't
 	ensureMu    sync.Mutex // serializes instance key creation
 	resealMu    sync.Mutex // serializes reseals
+
+	bootNonce                           string
+	sessionLifetime, sessionRotateAfter time.Duration
+	rotateNow                           chan struct{}
+	sessMu                              sync.RWMutex // guards the fields below
+	current, previous                   *activeSession
+	sessionProblem                      string
 }
 
 // New prepares the data directory: it takes the exclusive lock, then opens and
@@ -100,6 +109,20 @@ func New(ctx context.Context, opts Options) (*Daemon, error) {
 	}
 	d.store = st
 	d.started = d.now()
+
+	d.bootNonce = newBootNonce()
+	d.rotateNow = make(chan struct{}, 1)
+	d.sessionLifetime, d.sessionRotateAfter = DefaultSessionLifetime, DefaultSessionRotateAfter
+	if opts.SessionLifetime > 0 {
+		d.sessionLifetime = opts.SessionLifetime
+	}
+	if opts.SessionRotateAfter > 0 {
+		d.sessionRotateAfter = opts.SessionRotateAfter
+	}
+	if d.sessionRotateAfter >= d.sessionLifetime {
+		_ = d.close()
+		return nil, errors.New("session rotation interval must be shorter than the session lifetime")
+	}
 
 	d.host = hostid.System()
 	if opts.Host != nil {
@@ -143,6 +166,11 @@ func (d *Daemon) Run(ctx context.Context) (err error) {
 	connecthttp.Mount(mux, srv)
 	admin := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 
+	sessCtx, stopSessions := context.WithCancel(ctx)
+	sessDone := make(chan struct{})
+	go func() { defer close(sessDone); d.sessionLoop(sessCtx) }()
+	defer func() { stopSessions(); <-sessDone }()
+
 	errc := make(chan error, 1)
 	go func() { errc <- admin.Serve(adminLn) }()
 	d.log.Info("leaseholdd started", "version", d.version, "vendor", d.cfg.Vendor,
@@ -169,6 +197,7 @@ func (d *Daemon) Run(ctx context.Context) (err error) {
 func (d *Daemon) Close() error { return d.close() }
 
 func (d *Daemon) close() error {
+	d.wipeSessions()
 	var errs []error
 	if d.store != nil {
 		errs = append(errs, d.store.Close())

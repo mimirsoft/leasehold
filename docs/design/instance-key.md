@@ -251,22 +251,35 @@ change the customer reactivates, and installing the new license re-seals.
 ## 5. Layer 2: in-memory session keys
 
 ### 5.1 How it works
+Implemented in `pkg/session` (format) and `internal/server/session.go` (rotation).
+
 At startup, and every 20 hours:
 1. `KeyStore.Open()` unseals the instance key, which is now in memory.
 2. Generate a fresh Ed25519 **session key** in memory with `crypto/rand`, plus the
    ECDSA P-256 **TLS key** (D2).
-3. The instance key signs a **session certificate**:
+3. The instance key signs a **session certificate**: canonical JSON with a detached
+   signature (`pkg/sigdoc`, the same construction as licenses), domain prefix
+   `"leasehold-session-v1" 0x00`:
 
    ```json
-   { "instance_key_id": "…", "session_key": "base64 Ed25519", "tls_spki_sha256": "…",
-     "not_before": "…Z", "not_after": "…Z (24 h)", "boot_nonce": "…", "chain_seq": 18342 }
+   { "format_version": 1, "vendor": "acme", "instance_key_id": "…",
+     "session_key": { "alg": "ed25519", "key": "…" },
+     "tls_spki_sha256": "base64url(SHA-256(DER SubjectPublicKeyInfo))",
+     "not_before": "…Z", "not_after": "…Z (24 h)", "boot_nonce": "…", "chain_seq": 0 }
    ```
 
-   The domain prefix is `"leasehold-session-v1" 0x00`.
+   Verifiers reject certificates valid for more than 48 hours, so a stolen instance key
+   can't mint long-lived session keys. `chain_seq` is filled in by the event chain
+   (task 9).
 4. `Signer.Close()` wipes the instance key from memory.
 5. The session key signs all lease tokens and chain positions until the next rotation.
-   The previous session certificate stays valid until it expires, so tokens issued just
-   before a rotation keep verifying.
+   The previous session stays in memory, and its certificate valid, until the following
+   rotation, so tokens issued just before a rotation keep verifying; the session before
+   that is wiped. Everything is wiped at shutdown.
+
+If the instance key can't be unsealed (for example after a hardware change, before
+reactivation), no session exists, clients won't accept the server, and the daemon
+retries every minute. `lhctl status` shows the session key, its expiry, and any problem.
 
 ### 5.2 The client side
 The chain the SDK checks gains one link:

@@ -80,7 +80,8 @@ docs/             plan, features, ADRs, specs
 - [ ] `leaseholdd`: SQLite store, activation, lease engine, connect-go API (gRPC + HTTP/JSON, TLS 1.3 only)
 - [ ] Vendor builds (ADR-0008): `make vendor-build`, `lh-vendor customer init` / `build-secret` (per-customer, ADR-0007), baked-in customer keys, one vendor per daemon with per-vendor paths, units, and discovery
 - [x] Instance key sealing ([design/instance-key.md](design/instance-key.md)): `KeyStore`, threshold host sealing with the sealing secret, reseal on license install
-- [ ] 24 h in-memory session keys, memory hygiene
+- [x] 24 h in-memory session keys and certificates (`pkg/session`, `pkg/sigdoc`), rotation every 20 h
+- [ ] Memory hygiene (mlock, non-dumpable)
 - [ ] Lease tokens signed by the session key; TLS pinned via the session certificate
 - [ ] One-license-one-server: host binding, fork/rollback detection via client witnesses, LAN beacon
 - [ ] Clock-rollback detection

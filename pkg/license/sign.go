@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/mimirsoft/leasehold/pkg/jcs"
@@ -157,8 +156,8 @@ func Verify(b Block, ring *KeyRing) (*Verified, error) {
 	if fv, _ := obj["format_version"].(int64); fv != FormatVersion {
 		return nil, fmt.Errorf("%w: %v", ErrUnsupportedVersion, obj["format_version"])
 	}
-	if err := checkKeyCase(obj, false); err != nil {
-		return nil, err
+	if err := jcs.CheckSnakeCaseKeys(obj, "metadata", "attributes"); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	var l License
 	if err := json.Unmarshal(canonical, &l); err != nil {
@@ -168,31 +167,4 @@ func Verify(b Block, ring *KeyRing) (*Verified, error) {
 		return nil, err
 	}
 	return &Verified{License: &l, KeyID: b.KeyID, Canonical: canonical}, nil
-}
-
-var schemaKeyRe = regexp.MustCompile(`^[a-z0-9_]+$`)
-
-// checkKeyCase requires lowercase snake_case keys in every schema-defined object.
-// encoding/json matches field names case-insensitively, so without this a payload
-// holding both "count" and "Count" could be read differently by other implementations.
-// The free-form "metadata" and "attributes" maps are exempt.
-func checkKeyCase(v any, freeForm bool) error {
-	switch v := v.(type) {
-	case map[string]any:
-		for k, child := range v {
-			if !freeForm && !schemaKeyRe.MatchString(k) {
-				return fmt.Errorf("%w: key %q is not lowercase snake_case", ErrInvalid, k)
-			}
-			if err := checkKeyCase(child, k == "metadata" || k == "attributes"); err != nil {
-				return err
-			}
-		}
-	case []any:
-		for _, child := range v {
-			if err := checkKeyCase(child, false); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }

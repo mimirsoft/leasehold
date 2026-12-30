@@ -51,6 +51,7 @@ func (d *Daemon) ensureInstanceKey(ctx context.Context) error {
 			return fmt.Errorf("creating instance key: %w", err)
 		}
 		d.log.Info("generated instance key", "key_id", pub.ID(), "alg", pub.Alg)
+		defer d.requestRotation()
 	default:
 		return fmt.Errorf("loading instance key: %w", err)
 	}

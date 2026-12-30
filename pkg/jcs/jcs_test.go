@@ -130,3 +130,18 @@ func FuzzTransform(f *testing.F) {
 		}
 	})
 }
+
+func TestCheckSnakeCaseKeys(t *testing.T) {
+	ok := `{"a_1":{"b":[{"c":1}]},"metadata":{"Free Form":"x"}}`
+	v, _ := Parse([]byte(ok))
+	if err := CheckSnakeCaseKeys(v, "metadata"); err != nil {
+		t.Errorf("valid keys rejected: %v", err)
+	}
+	// The exemption covers only the free-form object's own keys, not objects nested in it.
+	for _, bad := range []string{`{"Count":1}`, `{"a":{"b-c":1}}`, `{"a":[{"X":1}]}`, `{"metadata":{"x":{"Y":1}}}`} {
+		v, _ := Parse([]byte(bad))
+		if err := CheckSnakeCaseKeys(v, "metadata"); !errors.Is(err, ErrKeyCase) {
+			t.Errorf("CheckSnakeCaseKeys(%s) = %v", bad, err)
+		}
+	}
+}
