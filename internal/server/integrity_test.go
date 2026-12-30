@@ -420,17 +420,17 @@ func TestBeaconVerification(t *testing.T) {
 		t.Errorf("oversized: %v", err)
 	}
 
-	// A recorded beacon replayed later, or to a daemon started after it was sent.
-	clk.add(3 * time.Minute)
-	if _, err := b.parseBeacon(msg); !errors.Is(err, errNotClone) {
-		t.Errorf("stale beacon: %v", err)
-	}
-	clk.add(-3 * time.Minute)
+	// A recorded beacon replayed to a daemon started after it was sent, or later. (The
+	// clock only moves forward: setting it back wouldn't move the daemons' verified time.)
 	_ = b.Close()
 	clk.add(time.Second)
 	b = newDaemon(t, Options{Config: cfgB, Host: host, Now: clk.now})
 	if _, err := b.parseBeacon(msg); !errors.Is(err, errNotClone) {
 		t.Errorf("beacon from before this boot: %v", err)
+	}
+	clk.add(3 * time.Minute)
+	if _, err := b.parseBeacon(msg); !errors.Is(err, errNotClone) {
+		t.Errorf("stale beacon: %v", err)
 	}
 
 	msg, _ = a.makeBeacon()

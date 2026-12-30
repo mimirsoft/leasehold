@@ -537,6 +537,51 @@ it takes to run *different* code with the genuine identity:
 4. A server clock behind the evidence by more than the tolerance (default 24 h) means
    licenses go **inactive** with reason `CLOCK_TAMPERED` until the clock is corrected.
 
+**As implemented (task 11, `internal/server/clockguard`):**
+- **The daemon decides by a verified time, not the system clock.** The verified time
+  is the later of the system clock and the high-water mark, advanced by the monotonic
+  clock while the daemon runs. License windows, lease expiry, token times, session
+  certificates and beacons all use it. A clock set back therefore extends nothing, even
+  within the tolerance: time carries on from the mark. Setting the clock back a little
+  every day doesn't freeze it either; the gap grows until it trips.
+- **High-water mark:** stored in `meta` (`clock_verified`) at every license evaluation
+  (every 30 s) and at shutdown. On start the mark is the later of that and the last
+  event's time. A `clock.mark` event goes into the chain every hour as an audit trail.
+- **Tampering** means the system clock is more than the tolerance (24 h, not
+  configurable by the customer) behind the strongest of these:
+  1. the verified time;
+  2. the newest modification time of `/var/lib/systemd/timesync/clock`,
+     `/var/log/wtmp`, or the active journal (`/var/log/journal/*/system.journal`,
+     `/run/log/journal/*/system.journal`). Missing files are skipped;
+  3. the newest installed license's `issued_at`, which the vendor signed.
+
+  Every license is then inactive with a reason starting `CLOCK_TAMPERED:`, so checkouts
+  and renewals are denied with `LICENSE_INACTIVE`. The change is recorded as
+  `clock.tamper`, and correcting the clock records `clock.ok` and lifts it at the next
+  evaluation. File times and `issued_at` are evidence only, never folded into the
+  verified time. The files are rewritten with the corrected clock and so heal by
+  themselves.
+- **Forward steps are taken as they come.** A step can't be told apart from an NTP
+  correction, and it only shortens licenses. A clock once set far ahead (say, a wrong
+  date at boot) leaves the mark there, though, and the server tampered after the
+  correction. **Recovery:** the vendor issues a new license. Installing a license newer
+  than every installed one, while the mark is more than the tolerance ahead of the
+  system clock, sets the verified time back to the later of its `issued_at` and the
+  system clock (`clock.reanchor`). The session is rotated too. Each new license can do
+  this once. The most an operator gains by abusing it is the time between the vendor
+  issuing the license and its install.
+- **Client witnesses:** `CheckoutRequest.client_time` is recorded per client (observed
+  address plus reported host, last hour, at most 256 clients). If at least 3 clients'
+  median clock is more than the tolerance from the server's, `lhctl status` shows a
+  warning. Client clocks never make licenses inactive: the customer controls them as
+  much as the server's. The Go SDK sends `client_time` from task 12.
+- **Residual risk:** an operator who deletes the database also deletes the mark. What
+  remains then is the file evidence, the license's `issued_at`, and fork/rollback
+  detection through client witnesses (§8.2). Faking file times as well defeats the
+  rest, the residual risk threat model A6 accepts.
+- `lhctl status` shows a `clock:` line: ok, ok with the system clock behind the verified
+  time, or the `CLOCK_TAMPERED` reason, plus any client warning.
+
 ## 10. Operations
 
 ### 10.1 Packaging and service

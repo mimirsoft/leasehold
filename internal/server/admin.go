@@ -51,6 +51,9 @@ func (a *adminService) Status(ctx context.Context, _ *adminv1.StatusRequest) (*a
 	if b := a.d.beaconState.Load(); b != nil {
 		resp.Beacon = *b
 	}
+	clk := a.d.clockState()
+	resp.VerifiedTime, resp.SystemTime = timestamppb.New(clk.Verified), timestamppb.New(clk.System)
+	resp.ClockProblem, resp.ClockWarning = clk.Problem, clk.Warning
 	cur, _, problem := a.d.sessions()
 	resp.SessionProblem = problem
 	if cur != nil {

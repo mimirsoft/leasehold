@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	adminv1 "github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha"
 	"github.com/mimirsoft/leasehold/internal/server"
 	"github.com/mimirsoft/leasehold/internal/server/config"
 )
@@ -49,7 +52,7 @@ func TestStatusAgainstDaemon(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	for _, want := range []string{"acme", "v0.0.0-test", "instance key:", "licenses installed:  0 (run lhctl activation-request",
-		cfg.DataDir, "ok, no findings", "disabled"} {
+		cfg.DataDir, "ok, no findings", "disabled", "clock:               ok\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("status output lacks %q:\n%s", want, out.String())
 		}
@@ -68,6 +71,23 @@ func TestStatusAgainstDaemon(t *testing.T) {
 	if code := run([]string{"--socket", cfg.AdminSocket, "integrity", "ack", "--reason", "x"}, &out, &errOut); code != 1 ||
 		!strings.Contains(errOut.String(), "no unacknowledged") {
 		t.Errorf("ack with nothing to acknowledge: exit %d, %s", code, errOut.String())
+	}
+}
+
+func TestClockLine(t *testing.T) {
+	sys := time.Date(2027, 3, 1, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		st   *adminv1.StatusResponse
+		want string
+	}{
+		{&adminv1.StatusResponse{SystemTime: timestamppb.New(sys), VerifiedTime: timestamppb.New(sys)}, "ok"},
+		{&adminv1.StatusResponse{SystemTime: timestamppb.New(sys), VerifiedTime: timestamppb.New(sys.Add(time.Hour))},
+			"ok; the system clock is 1h0m0s behind the verified time 2027-03-01T10:00:00Z, which leaseholdd uses"},
+		{&adminv1.StatusResponse{ClockProblem: "CLOCK_TAMPERED: x"}, "CLOCK_TAMPERED: x"},
+	} {
+		if got := clockLine(tc.st); got != tc.want {
+			t.Errorf("clockLine = %q, want %q", got, tc.want)
+		}
 	}
 }
 

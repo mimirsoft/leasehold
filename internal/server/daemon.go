@@ -26,6 +26,7 @@ import (
 
 	"github.com/mimirsoft/leasehold/gen/leasehold/admin/v1alpha/adminv1alphaconnect"
 	"github.com/mimirsoft/leasehold/gen/leasehold/v1alpha/leaseholdv1alphaconnect"
+	"github.com/mimirsoft/leasehold/internal/server/clockguard"
 	"github.com/mimirsoft/leasehold/internal/server/config"
 	"github.com/mimirsoft/leasehold/internal/server/leases"
 	"github.com/mimirsoft/leasehold/internal/server/store"
@@ -39,8 +40,17 @@ type Options struct {
 	Config  *config.Config
 	Logger  *slog.Logger
 	Version string
-	// Now is the clock; nil uses time.Now. Task 11 replaces it with the clock guard.
+	// Now is the system clock; nil uses time.Now. The daemon decides by the clock
+	// guard's verified time, which is built on it (design §9).
 	Now func() time.Time
+	// ClockElapsed is the guard's monotonic clock. Nil uses the real one, except with an
+	// injected Now, where no monotonic time passes (tests move Now instead).
+	ClockElapsed func() time.Duration
+	// ClockTolerance overrides clockguard.DefaultTolerance (tests).
+	ClockTolerance time.Duration
+	// ClockEvidence are the files whose modification times bound the clock. Nil uses
+	// clockguard.DefaultEvidence with the real clock, and none with an injected Now.
+	ClockEvidence []string
 	// Host is where the host fingerprint is read; nil uses the real system.
 	Host *hostid.Source
 	// KeyStore holds the instance key; nil uses a SealedStore in the data dir.
@@ -95,6 +105,11 @@ type Daemon struct {
 	violations     []store.Violation
 	beaconInterval time.Duration
 	beaconState    atomic.Pointer[string]
+
+	clock         *clockguard.Guard
+	clockMu       sync.RWMutex // guards clockStatus and lastClockMark
+	clockStatus   clockguard.Status
+	lastClockMark time.Time
 }
 
 // New prepares the data directory: it takes the exclusive lock, then opens and
@@ -125,6 +140,10 @@ func New(ctx context.Context, opts Options) (*Daemon, error) {
 		return nil, err
 	}
 	d.store = st
+	if err := d.newClockGuard(ctx, opts); err != nil {
+		_ = d.close()
+		return nil, err
+	}
 	d.started = d.now()
 
 	d.bootNonce = newBootNonce()
@@ -264,6 +283,9 @@ func (d *Daemon) Close() error { return d.close() }
 func (d *Daemon) close() error {
 	d.wipeSessions()
 	var errs []error
+	if d.store != nil && d.clock != nil {
+		d.persistClock(context.Background(), d.clock.Now())
+	}
 	if d.store != nil {
 		errs = append(errs, d.store.Close())
 		d.store = nil

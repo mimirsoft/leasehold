@@ -103,7 +103,16 @@ type StatusResponse struct {
 	IntegrityViolations     int64 `protobuf:"varint,18,opt,name=integrity_violations,json=integrityViolations,proto3" json:"integrity_violations,omitempty"`
 	IntegrityUnacknowledged int64 `protobuf:"varint,19,opt,name=integrity_unacknowledged,json=integrityUnacknowledged,proto3" json:"integrity_unacknowledged,omitempty"`
 	// LAN beacon state, e.g. "multicast 239.255.76.72:7470" or "disabled".
-	Beacon        string `protobuf:"bytes,20,opt,name=beacon,proto3" json:"beacon,omitempty"`
+	Beacon string `protobuf:"bytes,20,opt,name=beacon,proto3" json:"beacon,omitempty"`
+	// Clock guard (design §9): the verified time the daemon decides by, and the system
+	// clock it was compared with.
+	VerifiedTime *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=verified_time,json=verifiedTime,proto3" json:"verified_time,omitempty"`
+	SystemTime   *timestamppb.Timestamp `protobuf:"bytes,22,opt,name=system_time,json=systemTime,proto3" json:"system_time,omitempty"`
+	// Starts with "CLOCK_TAMPERED:" when the system clock is behind its evidence by more
+	// than the tolerance; licenses are then inactive. Empty when the clock is fine.
+	ClockProblem string `protobuf:"bytes,23,opt,name=clock_problem,json=clockProblem,proto3" json:"clock_problem,omitempty"`
+	// Set when recent clients' clocks disagree with the server's (a warning only).
+	ClockWarning  string `protobuf:"bytes,24,opt,name=clock_warning,json=clockWarning,proto3" json:"clock_warning,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -274,6 +283,34 @@ func (x *StatusResponse) GetIntegrityUnacknowledged() int64 {
 func (x *StatusResponse) GetBeacon() string {
 	if x != nil {
 		return x.Beacon
+	}
+	return ""
+}
+
+func (x *StatusResponse) GetVerifiedTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.VerifiedTime
+	}
+	return nil
+}
+
+func (x *StatusResponse) GetSystemTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SystemTime
+	}
+	return nil
+}
+
+func (x *StatusResponse) GetClockProblem() string {
+	if x != nil {
+		return x.ClockProblem
+	}
+	return ""
+}
+
+func (x *StatusResponse) GetClockWarning() string {
+	if x != nil {
+		return x.ClockWarning
 	}
 	return ""
 }
@@ -1094,7 +1131,7 @@ var File_leasehold_admin_v1alpha_admin_proto protoreflect.FileDescriptor
 const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\n" +
 	"#leasehold/admin/v1alpha/admin.proto\x12\x17leasehold.admin.v1alpha\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\rStatusRequest\"\xdf\x06\n" +
+	"\rStatusRequest\"\xa7\b\n" +
 	"\x0eStatusResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06vendor\x18\x02 \x01(\tR\x06vendor\x129\n" +
@@ -1117,7 +1154,12 @@ const file_leasehold_admin_v1alpha_admin_proto_rawDesc = "" +
 	"\tchain_seq\x18\x11 \x01(\x04R\bchainSeq\x121\n" +
 	"\x14integrity_violations\x18\x12 \x01(\x03R\x13integrityViolations\x129\n" +
 	"\x18integrity_unacknowledged\x18\x13 \x01(\x03R\x17integrityUnacknowledged\x12\x16\n" +
-	"\x06beacon\x18\x14 \x01(\tR\x06beacon\"\x1b\n" +
+	"\x06beacon\x18\x14 \x01(\tR\x06beacon\x12?\n" +
+	"\rverified_time\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\fverifiedTime\x12;\n" +
+	"\vsystem_time\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"systemTime\x12#\n" +
+	"\rclock_problem\x18\x17 \x01(\tR\fclockProblem\x12#\n" +
+	"\rclock_warning\x18\x18 \x01(\tR\fclockWarning\"\x1b\n" +
 	"\x19GenerateActivationRequest\"\xc9\x02\n" +
 	"\x1aGenerateActivationResponse\x12\x18\n" +
 	"\arequest\x18\x01 \x01(\fR\arequest\x12p\n" +
@@ -1231,32 +1273,34 @@ var file_leasehold_admin_v1alpha_admin_proto_goTypes = []any{
 var file_leasehold_admin_v1alpha_admin_proto_depIdxs = []int32{
 	16, // 0: leasehold.admin.v1alpha.StatusResponse.started_at:type_name -> google.protobuf.Timestamp
 	16, // 1: leasehold.admin.v1alpha.StatusResponse.session_not_after:type_name -> google.protobuf.Timestamp
-	15, // 2: leasehold.admin.v1alpha.GenerateActivationResponse.component_kinds:type_name -> leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
-	8,  // 3: leasehold.admin.v1alpha.InstallLicenseResponse.installed:type_name -> leasehold.admin.v1alpha.LicenseStatus
-	8,  // 4: leasehold.admin.v1alpha.ListLicensesResponse.licenses:type_name -> leasehold.admin.v1alpha.LicenseStatus
-	16, // 5: leasehold.admin.v1alpha.LicenseStatus.not_after:type_name -> google.protobuf.Timestamp
-	9,  // 6: leasehold.admin.v1alpha.LicenseStatus.features:type_name -> leasehold.admin.v1alpha.FeatureSummary
-	16, // 7: leasehold.admin.v1alpha.FeatureSummary.not_after:type_name -> google.protobuf.Timestamp
-	12, // 8: leasehold.admin.v1alpha.ListIntegrityResponse.events:type_name -> leasehold.admin.v1alpha.IntegrityEvent
-	16, // 9: leasehold.admin.v1alpha.IntegrityEvent.detected_at:type_name -> google.protobuf.Timestamp
-	16, // 10: leasehold.admin.v1alpha.IntegrityEvent.acked_at:type_name -> google.protobuf.Timestamp
-	0,  // 11: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
-	2,  // 12: leasehold.admin.v1alpha.AdminService.GenerateActivation:input_type -> leasehold.admin.v1alpha.GenerateActivationRequest
-	4,  // 13: leasehold.admin.v1alpha.AdminService.InstallLicense:input_type -> leasehold.admin.v1alpha.InstallLicenseRequest
-	6,  // 14: leasehold.admin.v1alpha.AdminService.ListLicenses:input_type -> leasehold.admin.v1alpha.ListLicensesRequest
-	10, // 15: leasehold.admin.v1alpha.AdminService.ListIntegrity:input_type -> leasehold.admin.v1alpha.ListIntegrityRequest
-	13, // 16: leasehold.admin.v1alpha.AdminService.AckIntegrity:input_type -> leasehold.admin.v1alpha.AckIntegrityRequest
-	1,  // 17: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
-	3,  // 18: leasehold.admin.v1alpha.AdminService.GenerateActivation:output_type -> leasehold.admin.v1alpha.GenerateActivationResponse
-	5,  // 19: leasehold.admin.v1alpha.AdminService.InstallLicense:output_type -> leasehold.admin.v1alpha.InstallLicenseResponse
-	7,  // 20: leasehold.admin.v1alpha.AdminService.ListLicenses:output_type -> leasehold.admin.v1alpha.ListLicensesResponse
-	11, // 21: leasehold.admin.v1alpha.AdminService.ListIntegrity:output_type -> leasehold.admin.v1alpha.ListIntegrityResponse
-	14, // 22: leasehold.admin.v1alpha.AdminService.AckIntegrity:output_type -> leasehold.admin.v1alpha.AckIntegrityResponse
-	17, // [17:23] is the sub-list for method output_type
-	11, // [11:17] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	16, // 2: leasehold.admin.v1alpha.StatusResponse.verified_time:type_name -> google.protobuf.Timestamp
+	16, // 3: leasehold.admin.v1alpha.StatusResponse.system_time:type_name -> google.protobuf.Timestamp
+	15, // 4: leasehold.admin.v1alpha.GenerateActivationResponse.component_kinds:type_name -> leasehold.admin.v1alpha.GenerateActivationResponse.ComponentKindsEntry
+	8,  // 5: leasehold.admin.v1alpha.InstallLicenseResponse.installed:type_name -> leasehold.admin.v1alpha.LicenseStatus
+	8,  // 6: leasehold.admin.v1alpha.ListLicensesResponse.licenses:type_name -> leasehold.admin.v1alpha.LicenseStatus
+	16, // 7: leasehold.admin.v1alpha.LicenseStatus.not_after:type_name -> google.protobuf.Timestamp
+	9,  // 8: leasehold.admin.v1alpha.LicenseStatus.features:type_name -> leasehold.admin.v1alpha.FeatureSummary
+	16, // 9: leasehold.admin.v1alpha.FeatureSummary.not_after:type_name -> google.protobuf.Timestamp
+	12, // 10: leasehold.admin.v1alpha.ListIntegrityResponse.events:type_name -> leasehold.admin.v1alpha.IntegrityEvent
+	16, // 11: leasehold.admin.v1alpha.IntegrityEvent.detected_at:type_name -> google.protobuf.Timestamp
+	16, // 12: leasehold.admin.v1alpha.IntegrityEvent.acked_at:type_name -> google.protobuf.Timestamp
+	0,  // 13: leasehold.admin.v1alpha.AdminService.Status:input_type -> leasehold.admin.v1alpha.StatusRequest
+	2,  // 14: leasehold.admin.v1alpha.AdminService.GenerateActivation:input_type -> leasehold.admin.v1alpha.GenerateActivationRequest
+	4,  // 15: leasehold.admin.v1alpha.AdminService.InstallLicense:input_type -> leasehold.admin.v1alpha.InstallLicenseRequest
+	6,  // 16: leasehold.admin.v1alpha.AdminService.ListLicenses:input_type -> leasehold.admin.v1alpha.ListLicensesRequest
+	10, // 17: leasehold.admin.v1alpha.AdminService.ListIntegrity:input_type -> leasehold.admin.v1alpha.ListIntegrityRequest
+	13, // 18: leasehold.admin.v1alpha.AdminService.AckIntegrity:input_type -> leasehold.admin.v1alpha.AckIntegrityRequest
+	1,  // 19: leasehold.admin.v1alpha.AdminService.Status:output_type -> leasehold.admin.v1alpha.StatusResponse
+	3,  // 20: leasehold.admin.v1alpha.AdminService.GenerateActivation:output_type -> leasehold.admin.v1alpha.GenerateActivationResponse
+	5,  // 21: leasehold.admin.v1alpha.AdminService.InstallLicense:output_type -> leasehold.admin.v1alpha.InstallLicenseResponse
+	7,  // 22: leasehold.admin.v1alpha.AdminService.ListLicenses:output_type -> leasehold.admin.v1alpha.ListLicensesResponse
+	11, // 23: leasehold.admin.v1alpha.AdminService.ListIntegrity:output_type -> leasehold.admin.v1alpha.ListIntegrityResponse
+	14, // 24: leasehold.admin.v1alpha.AdminService.AckIntegrity:output_type -> leasehold.admin.v1alpha.AckIntegrityResponse
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_leasehold_admin_v1alpha_admin_proto_init() }
