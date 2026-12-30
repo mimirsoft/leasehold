@@ -161,7 +161,14 @@ Implementations MUST verify the signature (step 3) before acting on any payload 
 
 ## 8. Test vectors
 
-`testdata/license/` will contain known keys and valid licenses, plus a set of
-must-reject cases: altered field, reordered keys (must *pass*), CRLF (must *pass*),
-float value, duplicate key, wrong domain prefix, and unknown `format_version`.
-Every SDK in every language must pass the same vectors.
+[`testdata/license/`](../../testdata/license/) contains the vectors. `manifest.json`
+names the trusted vendor public key and lists each file with the expected result per
+block: `ok`, `malformed`, `unsupported_alg`, `unknown_key`, `bad_signature`,
+`unsupported_version`, or `invalid`. They cover valid, CRLF, reformatted (keys
+reordered, compacted, with surrounding text), and bundle files that must *pass*, and
+tampered, float, duplicate-key, untrusted-key, unsupported-alg, wrong-domain,
+format-v2, uppercase-key, and truncated files that must be *rejected*.
+
+Every SDK in every language must produce the manifest's results. The Go implementation
+regenerates the vectors with `make vectors`. Because Ed25519 signatures are
+deterministic, the files are byte-for-byte reproducible.

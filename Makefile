@@ -10,6 +10,8 @@ CROSS_PLATFORMS ?= linux/amd64 linux/arm64
 CMDS            := leaseholdd lhctl lh-vendor
 LDFLAGS         := -s -w -X github.com/mimirsoft/leasehold/internal/version.Version=$(VERSION)
 
+FUZZTIME        ?= 30s
+
 DOCKER ?= docker
 TTY    := $(shell [ -t 0 ] && echo -t)
 RUN     = $(DOCKER) run --rm -i $(TTY) \
@@ -22,7 +24,7 @@ RUN     = $(DOCKER) run --rm -i $(TTY) \
             $(DOCKER_ENV) $(DEV_IMAGE)
 
 .DEFAULT_GOAL := help
-.PHONY: help image build test race lint fmt vet tidy licenses cross snapshot release ci shell clean
+.PHONY: help image build test race lint fmt vet tidy licenses cross vectors fuzz snapshot release ci shell clean
 
 help: ## Show targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  \033[36m%-10s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -58,6 +60,12 @@ cross: image ## Build all binaries for linux/amd64 and linux/arm64 into dist/cro
 	$(RUN) sh -c 'set -e; for p in $(CROSS_PLATFORMS); do os=$${p%/*}; arch=$${p#*/}; \
 	  for c in $(CMDS); do GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
 	    -o dist/cross/$$os-$$arch/$$c ./cmd/$$c; done; echo "ok $$p"; done'
+
+vectors: image ## Regenerate testdata/license test vectors (after an intentional format change)
+	$(RUN) go test ./pkg/license -run '^TestVectors$$' -update
+
+fuzz: image ## Run each fuzz target for FUZZTIME (default 30s)
+	$(RUN) sh -c 'set -e; for t in "pkg/jcs FuzzTransform" "pkg/license FuzzParseAndVerify"; do set -- $$t; go test ./$$1 -run "^$$" -fuzz "^$$2$$" -fuzztime $(FUZZTIME); done'
 
 snapshot: image ## Local goreleaser build (no publish)
 	$(RUN) goreleaser release --snapshot --clean

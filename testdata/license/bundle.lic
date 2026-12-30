@@ -1,0 +1,147 @@
+-----BEGIN LEASEHOLD LICENSE-----
+{
+  "binding": {
+    "hostid": {
+      "components": [
+        {
+          "hash": "AQEBAQEBAQEBAQEBAQEBAQ",
+          "kind": "smbios-uuid"
+        },
+        {
+          "hash": "AgICAgICAgICAgICAgICAg",
+          "kind": "disk-serial"
+        },
+        {
+          "hash": "AwMDAwMDAwMDAwMDAwMDAw",
+          "kind": "machine-id"
+        }
+      ],
+      "policy": {
+        "allow_virtual": true,
+        "min_score": 6,
+        "require_strong": true
+      },
+      "scheme": "lh1"
+    },
+    "instance_key": {
+      "alg": "ed25519",
+      "key": "gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q="
+    },
+    "on_fork": "warn",
+    "type": "server"
+  },
+  "customer": {
+    "id": "cust-1234",
+    "name": "Example Corp"
+  },
+  "features": [
+    {
+      "attributes": {
+        "Edition": "Pro <&>",
+        "max_cores": "64"
+      },
+      "count": 5,
+      "dup_group": "user_host",
+      "name": "solver-pro",
+      "version_max": "2027.06"
+    },
+    {
+      "count": 20,
+      "name": "solver-basic",
+      "not_after": "2027-06-30T23:59:59Z"
+    }
+  ],
+  "format_version": 1,
+  "issued_at": "2027-01-01T00:00:00Z",
+  "license_id": "01JFX3K9Q2V7T8M4N6P0R5S1W3",
+  "metadata": {
+    "order": "PO-778"
+  },
+  "not_after": "2027-12-31T23:59:59Z",
+  "not_before": "2027-01-01T00:00:00Z",
+  "product": "solver",
+  "renewal": {
+    "period_days": 30,
+    "renewal_key": {
+      "alg": "ed25519",
+      "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E="
+    }
+  },
+  "vendor": "acme"
+}
+-----BEGIN LEASEHOLD SIGNATURE-----
+alg: ed25519
+key-id: 34750f98bd59fcfc
+sig: 2+SwXrS99xoPgj1BsJcINAxEqheX4focuP3eeQsPFGW8Dyxh0tOSWpdBoNl68sxGqcrM8MIsJB4Fxg3ApLc7Cg==
+-----END LEASEHOLD LICENSE-----
+-----BEGIN LEASEHOLD LICENSE-----
+{
+  "binding": {
+    "hostid": {
+      "components": [
+        {
+          "hash": "AQEBAQEBAQEBAQEBAQEBAQ",
+          "kind": "smbios-uuid"
+        },
+        {
+          "hash": "AgICAgICAgICAgICAgICAg",
+          "kind": "disk-serial"
+        },
+        {
+          "hash": "AwMDAwMDAwMDAwMDAwMDAw",
+          "kind": "machine-id"
+        }
+      ],
+      "policy": {
+        "allow_virtual": true,
+        "min_score": 6,
+        "require_strong": true
+      },
+      "scheme": "lh1"
+    },
+    "instance_key": {
+      "alg": "ed25519",
+      "key": "gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q="
+    },
+    "on_fork": "warn",
+    "type": "server"
+  },
+  "customer": {
+    "id": "cust-1234",
+    "name": "Example Corp"
+  },
+  "features": [
+    {
+      "attributes": {
+        "Edition": "Pro <&>",
+        "max_cores": "64"
+      },
+      "count": 5,
+      "dup_group": "user_host",
+      "name": "solver-pro",
+      "version_max": "2027.06"
+    }
+  ],
+  "format_version": 1,
+  "issued_at": "2027-01-01T00:00:00Z",
+  "license_id": "01JFX3K9Q2V7T8M4N6P0R5S1W4",
+  "metadata": {
+    "order": "PO-778"
+  },
+  "not_after": "2027-12-31T23:59:59Z",
+  "not_before": "2027-01-01T00:00:00Z",
+  "product": "solver",
+  "renewal": {
+    "period_days": 30,
+    "renewal_key": {
+      "alg": "ed25519",
+      "key": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E="
+    }
+  },
+  "vendor": "acme"
+}
+-----BEGIN LEASEHOLD SIGNATURE-----
+alg: ed25519
+key-id: 34750f98bd59fcfc
+sig: LgbWBlAWT8xRDjod4IbmZ7LZvQ9/tzx5WKunRdlDG+Y9+zA/Dh+zfsp41ZQpDDdsToTxaQ9C6kJaGbjjJC2HDg==
+-----END LEASEHOLD LICENSE-----

@@ -1,0 +1,98 @@
+{
+  "description": "Leasehold license format v1 test vectors. Verify each file with vendor_public_key as the only trusted key and compare results.",
+  "vendor_public_key": "lhpub1:iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=",
+  "vectors": [
+    {
+      "file": "valid.lic",
+      "expect": [
+        "ok"
+      ],
+      "note": "Reference license as produced by the signer."
+    },
+    {
+      "file": "valid-crlf.lic",
+      "expect": [
+        "ok"
+      ],
+      "note": "CRLF line endings."
+    },
+    {
+      "file": "valid-reformatted.lic",
+      "expect": [
+        "ok"
+      ],
+      "note": "Payload compacted with keys in reverse order, plus text around the block. The signature covers the canonical form, so this still verifies."
+    },
+    {
+      "file": "bundle.lic",
+      "expect": [
+        "ok",
+        "ok"
+      ],
+      "note": "Two license blocks in one file."
+    },
+    {
+      "file": "tampered-count.lic",
+      "expect": [
+        "bad_signature"
+      ],
+      "note": "Seat count changed from 5 to 50 after signing."
+    },
+    {
+      "file": "float.lic",
+      "expect": [
+        "malformed"
+      ],
+      "note": "A floating-point number is outside the restricted JSON profile."
+    },
+    {
+      "file": "duplicate-key.lic",
+      "expect": [
+        "malformed"
+      ],
+      "note": "Duplicate object key."
+    },
+    {
+      "file": "unknown-key-id.lic",
+      "expect": [
+        "unknown_key"
+      ],
+      "note": "Signature names a key-id that the verifier doesn't trust."
+    },
+    {
+      "file": "unsupported-alg.lic",
+      "expect": [
+        "unsupported_alg"
+      ],
+      "note": "Signature algorithm other than ed25519."
+    },
+    {
+      "file": "wrong-domain.lic",
+      "expect": [
+        "bad_signature"
+      ],
+      "note": "Signed over the canonical payload without the leasehold-license-v1 domain prefix."
+    },
+    {
+      "file": "format-v2.lic",
+      "expect": [
+        "unsupported_version"
+      ],
+      "note": "Validly signed, but format_version 2."
+    },
+    {
+      "file": "uppercase-key.lic",
+      "expect": [
+        "invalid"
+      ],
+      "note": "Validly signed, but contains a schema key that isn't lowercase snake_case."
+    },
+    {
+      "file": "truncated.lic",
+      "expect": [
+        "malformed"
+      ],
+      "note": "END line missing."
+    }
+  ]
+}
