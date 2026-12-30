@@ -33,8 +33,9 @@ separate pair of builds:
 - `lh-vendor customer init <id>` creates the license key, renewal key, and sealing secret
   together, and emits a build bundle (Go source, C header, JSON) for the vendor's build
   pipeline.
-- `keygen`, `issue`, `renew`, and `build-secret` **require `--customer <id>`**. `issue`
-  refuses if the license's `customer.id` doesn't match the key's customer.
+- `issue`, `renew`, and `build-secret` **require `--customer <id>`**, and the key is
+  selected from the keystore by that id, so a license can't be signed with another
+  customer's key by mistake. `customer export` re-writes a customer's public bundle.
 - **Shared-key mode** (one key and one build for all customers) remains available for
   vendors who don't want per-customer builds. It must be chosen explicitly
   (`--shared-key`), and `lh-vendor` warns that it gives up the isolation properties
@@ -42,8 +43,10 @@ separate pair of builds:
 
 ### 3. Keystore (D10, decided 2026-12-29)
 - Every customer key and secret is independent and random. There is no master secret.
-- Each file is encrypted individually with age (passphrase via scrypt, or age
-  recipients). A plaintext index maps customer ID → key-ids → files and contains no
+- Each file is encrypted individually with age: a passphrase (scrypt), or post-quantum
+  age recipients (`age1pq…`, ML-KEM-768 + X25519). Classic X25519 recipients are
+  rejected. Each file's plaintext names its type and customer, so a key file copied over
+  another customer's is detected, and decrypted keys are checked against the index. A plaintext index maps customer ID → key-ids → files and contains no
   secrets.
 - Files can be stored and backed up separately. HSM storage (one object per customer)
   follows in v1.0.
