@@ -30,6 +30,16 @@ git commit -s -m "pkg/license: verify not_before"
 This certifies that you wrote the change, or otherwise have the right to submit it under
 the project license. CI rejects pull requests that contain unsigned commits.
 
+## Pull requests only
+
+Nobody pushes to `main`, maintainers included: every change goes through a pull
+request. The repository ships a pre-push hook that refuses pushes to `main`, so a
+mistake is caught before it reaches GitHub. Enable it once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Conventions
 
 - Every source file starts with `// SPDX-License-Identifier: Apache-2.0`.
